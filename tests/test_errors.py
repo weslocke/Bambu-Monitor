@@ -85,7 +85,7 @@ class ErrorCodeTest(unittest.TestCase):
             self.assertIn(code, be.HMS_CODES if "_" in code else be.PRINT_ERRORS, code)
 
     def test_missing_data_file_degrades(self):
-        with mock.patch.object(be, "DATA_FILE", "/does/not/exist.json"), self.assertLogs("printvault.errors", "WARNING"):
+        with mock.patch.object(be, "DATA_FILE", "/does/not/exist.json"), self.assertLogs("bambu_monitor.errors", "WARNING"):
             self.assertEqual(be._load(), ({}, {}, {}, {}, {}))
 
 

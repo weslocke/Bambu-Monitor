@@ -10,6 +10,7 @@ parse(path, filename) returns a dict:
 All fields are optional; whatever is not in the file is left out.
 """
 import base64
+import functools
 import json
 import lzma
 import math
@@ -39,6 +40,30 @@ BED_TEMP_KEYS = {
 
 class ParseError(Exception):
     pass
+
+
+@functools.lru_cache(maxsize=1024)
+def is_sliced(path):
+    """Whether a stored file holds G-code, so that it can be shown layer by layer."""
+    if not path.endswith(".3mf"):
+        return path.endswith(".gcode")
+    try:
+        with zipfile.ZipFile(path) as zf:
+            return any(n.endswith(".gcode") for n in zf.namelist())
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+
+@functools.lru_cache(maxsize=64)
+def filament_names(path):
+    """{filament id: 'SUNLU PETG'} of the filaments a 3MF was sliced for; the printer only knows the ids."""
+    try:
+        with zipfile.ZipFile(path) as zf:
+            cfg = json.loads(_read(zf, "Metadata/project_settings.config") or b"{}")
+        ids, vendors, types = (as_list(cfg.get(k)) for k in ("filament_ids", "filament_vendor", "filament_type"))
+    except (OSError, zipfile.BadZipFile, KeyError, ValueError, AttributeError):
+        return {}
+    return {i: f"{v} {t}" for i, v, t in zip(ids, vendors, types) if i and v and t}
 
 
 def first(value):
@@ -306,7 +331,10 @@ def parse(path, filename, plate_index=None):
         except (zipfile.BadZipFile, zlib.error, lzma.LZMAError, EOFError, OSError, ValueError, RuntimeError) as e:
             raise ParseError("This 3mf file is damaged or cannot be read.") from e
     if lower.endswith(".gcode"):
-        return parse_gcode(path)
+        try:
+            return parse_gcode(path)
+        except OSError as e:
+            raise ParseError("This gcode file cannot be read.") from e
     raise ParseError("Only .3mf and .gcode files can be read.")
 
 

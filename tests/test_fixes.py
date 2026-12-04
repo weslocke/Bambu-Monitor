@@ -1,5 +1,6 @@
 """Smaller fixes: live video, thumbnails in one process, printer address, AMS names, maintenance hours,
 error pages, search, camera thread."""
+import json
 import os
 import shutil
 import sqlite3
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -17,6 +19,7 @@ import app  # noqa: E402
 import bambu_status as bs  # noqa: E402
 import camera  # noqa: E402
 import maintenance  # noqa: E402
+import slicer  # noqa: E402
 import mqtt_listener as ml  # noqa: E402
 
 ROOT = Path(testenv.ROOT)
@@ -35,13 +38,36 @@ class Base(unittest.TestCase):
 
 class LiveVideoTest(unittest.TestCase):
     def test_removed_box_does_not_stream(self):
+        self.run_js("live_video.js")
+
+    def test_layers_of_a_sliced_file(self):
+        self.run_js("gcode.js")
+
+    def run_js(self, name):
         node = shutil.which("node")
         if node is None:
             if os.environ.get("REQUIRE_NODE") == "1":
                 self.fail("REQUIRE_NODE=1 but node is not installed")
             self.skipTest("node not installed")
-        r = subprocess.run([node, str(ROOT / "tests/js/live_video.js")], capture_output=True, text=True, timeout=30)
+        r = subprocess.run([node, str(ROOT / "tests/js" / name)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class LayerViewTest(Base):
+    def test_only_for_sliced_files(self):
+        self.run_sql("INSERT INTO prints (id, name) VALUES (1, 'x')")
+        os.makedirs(app.UPLOAD_DIR, exist_ok=True)
+        for name, member in (("view-a.3mf", "Metadata/plate_1.gcode"), ("view-b.3mf", "3D/3dmodel.model")):
+            with zipfile.ZipFile(os.path.join(app.UPLOAD_DIR, name), "w") as zf:
+                zf.writestr(member, "x")
+                zf.writestr("Metadata/project_settings.config", json.dumps(
+                    {"filament_ids": ["S1", "GFL99"], "filament_vendor": ["SUNLU", "Generic"], "filament_type": ["PETG", "PLA"]}))
+        self.run_sql("INSERT INTO files (print_id, kind, stored_name, original_name, size) VALUES (1, 'model', 'view-b.3mf', 'b.3mf', 1)")
+        self.assertNotIn('id="layers"', self.c.get("/print/1").text)
+        self.run_sql("INSERT INTO files (print_id, kind, stored_name, original_name, size) VALUES (1, 'model', 'view-a.3mf', 'a.3mf', 1)")
+        self.assertIn('data-url="/uploads/view-a.3mf"', self.c.get("/print/1").text)
+        self.assertEqual(slicer.filament_names(os.path.join(app.UPLOAD_DIR, "view-a.3mf")),
+                         {"S1": "SUNLU PETG", "GFL99": "Generic PLA"})
 
 
 class ListenerImportTest(unittest.TestCase):
@@ -143,7 +169,7 @@ class ErrorPageTest(Base):
             r = self.c.get("/")
             self.assertEqual(r.status_code, 500)
             self.assertIn("Something went wrong", r.get_data(as_text=True))
-            self.assertIn("Printvault", r.get_data(as_text=True))
+            self.assertIn("Bambu Monitor", r.get_data(as_text=True))
             r = self.c.get("/nothing")
             self.assertEqual(r.status_code, 404)
             self.assertIn("Not found", r.get_data(as_text=True))
@@ -177,7 +203,7 @@ class CameraThreadTest(unittest.TestCase):
                 cam._publish(b"frame")
             time.sleep(0.05)
         with mock.patch.object(cam, "_stream_once", flaky), mock.patch.object(camera, "RETRY_SECONDS", 0.01), \
-                self.assertLogs("printvault.camera", "ERROR") as logs:
+                self.assertLogs("bambu_monitor.camera", "ERROR") as logs:
             self.assertEqual(next(cam.frames(stall=5)), b"frame")
         self.assertNotIn("sec/ret", "".join(logs.output))
         self.assertNotIn("sec%2Fret", "".join(logs.output))

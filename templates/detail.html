@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}{{ p.name }} · Printvault{% endblock %}
+{% block title %}{{ p.name }} · Bambu Monitor{% endblock %}
 {% block content %}
 <a class="crumb" href="{{ url_for('index') }}">{{ icon('back') }}All prints</a>
 <header class="dhead">
@@ -84,7 +84,7 @@
         {% if makerworld_url %}<a class="btn" href="{{ makerworld_url }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }}<span>Open on MakerWorld</span></a>{% endif %}
       </div>
       {% if studio %}
-      <p class="hint">Bambu Studio downloads <span class="num">{{ studio.file.original_name }}</span> from Printvault and asks once whether to open a file from this site. Nothing is sent to the printer. <a class="link" href="{{ studio.download }}">Download the 3MF</a> instead.</p>
+      <p class="hint">Bambu Studio downloads <span class="num">{{ studio.file.original_name }}</span> from Bambu Monitor and asks once whether to open a file from this site. Nothing is sent to the printer. <a class="link" href="{{ studio.download }}">Download the 3MF</a> instead.</p>
       <p class="hint" id="studio-note" role="status" hidden>Bambu Studio did not open, so the 3MF is downloaded instead.</p>
       {% endif %}
     </section>
@@ -98,6 +98,80 @@
 {% if p.notes %}
 <section class="panel"><h2>Notes</h2><div class="notes">{{ p.notes }}</div></section>
 {% endif %}
+
+{% macro printer_video() -%}
+{# why there is no video from the printer itself, and what can be done about it #}
+{% if timelapse_info.had %}
+<p>The printer's own timelapse of this print was deleted.</p>
+{% elif timelapse_info.printing %}
+<p>{% if not timelapse_info.enabled %}Downloading timelapses from the printer is switched off in <a class="link" href="{{ url_for('settings') }}">Settings</a>.
+  {%- elif timelapse_info.recorded == 1 %}The printer is recording a timelapse. It is fetched when the print ends.
+  {%- elif timelapse_info.recorded == 0 %}The printer is not recording a timelapse of this print.
+  {%- else %}The printer's own timelapse is fetched when the print ends, if it records one.{% endif %}</p>
+{% elif timelapse_info.fetchable %}
+<p>{% if timelapse_info.recorded == 0 %}The printer did not record a timelapse of this print.
+  {%- elif timelapse_info.recorded == 1 %}The printer recorded a timelapse of this print, but it is not stored here.
+  {%- else %}No timelapse from the printer is stored for this print.{% endif %}
+  {%- if not timelapse_info.enabled %} Downloading is switched off in <a class="link" href="{{ url_for('settings') }}">Settings</a>.{% endif %}</p>
+{% if timelapse_info.enabled %}
+{% if timelapse_info.status %}<p class="hint">Last look on the printer, {{ timelapse_info.status.at|clock }}: {{ timelapse_info.status.text }}</p>{% endif %}
+<form method="post" action="{{ url_for('fetch_timelapse', print_id=p.id) }}"><button class="btn small">{{ icon('download') }}<span>Look on the printer now</span></button></form>
+{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{% if view %}
+<section class="panel" id="layers" data-url="{{ view.url }}" data-plate="{{ p.plate or '' }}"{% if p.status == 'printing' %} data-live{% endif %}>
+  <h2>Layer by layer</h2>
+  <button class="btn" type="button">{{ icon('layers') }}<span>Show in 3D</span></button>
+  <span class="hint num">{{ view.size|filesize }}</span>
+</section>
+{% endif %}
+
+<section class="panel" id="timelapse">
+  <h2>Timelapse</h2>
+  {% for f in timelapses|sort(attribute='kind') %}
+  {% set own = f.kind == 'recording' %}
+  <div class="tl">
+    <h3>{{ "Made by Bambu Monitor" if own else "From the printer" }}</h3>
+    {% if f.stored_name.endswith('.mp4') %}
+    <video controls preload="metadata" playsinline poster="{{ thumb_url(f.stored_name) }}" src="{{ url_for('uploaded', stored_name=f.stored_name) }}">
+      <a class="link" href="{{ url_for('download', file_id=f.id) }}">Download the timelapse</a>
+    </video>
+    {% else %}
+    <div class="empty small">{{ icon('video') }}<p>This video does not play in a browser. Bambu Monitor tries to convert it in the background; until then, download it to watch it.</p></div>
+    {% endif %}
+    <div class="tlbar">
+      <span class="fname num">{{ icon('video') }}{{ f.original_name }}</span>
+      <span class="meta num">{{ f.size|filesize }}</span>
+      <a class="btn small" href="{{ url_for('download', file_id=f.id) }}">{{ icon('download') }}<span>Download</span></a>
+      {% if move_to %}
+      <details class="confirm">
+        <summary class="btn small">{{ icon('repeat') }}<span>Move</span></summary>
+        <form class="pop" method="post" action="{{ url_for('move_video', file_id=f.id) }}">
+          <label>Move this video to<select name="print_id">{% for o in move_to %}<option value="{{ o.id }}">{{ o.name }}{% if o.started_at %} · {{ o.started_at|clock }}{% elif o.printed_on %} · {{ o.printed_on|day }}{% endif %}</option>{% endfor %}</select></label>
+          <button class="btn">Move video</button>
+        </form>
+      </details>
+      {% endif %}
+      {{ ui.confirm("Delete video", "Delete this timelapse video? The print itself is kept.", url_for('delete_file', file_id=f.id), cls="btn small danger") }}
+    </div>
+  </div>
+  {% endfor %}
+  {% set from_printer = timelapses|selectattr('kind', 'equalto', 'timelapse')|list %}
+  {% set why = "" if from_printer else printer_video()|trim %}
+  {% if timelapse_info.printing and timelapse_info.recording or why or not timelapses %}
+  <div class="empty small">{{ icon('video') }}
+    {% if timelapse_info.printing and timelapse_info.recording %}<p>Bambu Monitor is taking pictures of this print and makes a timelapse of them when it ends.</p>{% endif %}
+    {{ why }}
+    {% if not timelapses and not why and not timelapse_info.printing %}<p>No timelapse of this print.</p>{% endif %}
+  </div>
+  {% endif %}
+  <form class="tladd" method="post" action="{{ url_for('add_video', print_id=p.id) }}" enctype="multipart/form-data">
+    <label class="btn small">{{ icon('upload') }}<span>Add a video</span>
+      <input class="sr" type="file" name="video" accept="video/*,.mkv,.avi" data-autosubmit></label>
+  </form>
+</section>
 
 {% if samples %}
 <section class="panel">
@@ -137,6 +211,23 @@
 </section>
 {% endif %}
 
+{% if others %}
+<section class="panel">
+  <h2>Other prints of this model</h2>
+  <ul class="files">
+    {% for o in others[:12] %}
+    <li>
+      <a class="fname" href="{{ url_for('show_print', print_id=o.id) }}">{{ icon('calendar') }}{{ o.started_at|clock if o.started_at else (o.printed_on or o.created_at)|day }}{% if o.plate and o.plate != p.plate %} · plate {{ o.plate }}{% endif %}{% if o.printer_name %} · {{ o.printer_name }}{% endif %}</a>
+      {% if o.has_timelapse %}<span class="meta" title="Has a timelapse video">{{ icon('video') }}<span class="sr">Has a timelapse video</span></span>{% endif %}
+      {{ ui.badge(o.status, "", "flat") }}
+      {% if o.useful %}<form method="post" action="{{ url_for('copy_details', print_id=p.id) }}"><input type="hidden" name="from" value="{{ o.id }}"><button class="btn small" title="Fills only what is still empty here">Copy details and files</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if others|length > 12 %}<p class="hint">And {{ others|length - 12 }} more: <a class="link" href="{{ url_for('index', q=p.name) }}">show all</a></p>{% endif %}
+</section>
+{% endif %}
+
 <section class="panel">
   <h2>Model files</h2>
   {% if models %}
@@ -161,4 +252,4 @@
 </section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ static_v('live.js') }}"></script>{% if samples %}<script src="{{ static_v('chart.js') }}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if view %}<script src="{{ static_v('layers.js') }}" data-worker="{{ static_v('gcode.js') }}"></script>{% endif %}<script src="{{ static_v('live.js') }}"></script>{% if samples %}<script src="{{ static_v('chart.js') }}"></script>{% endif %}{% endblock %}

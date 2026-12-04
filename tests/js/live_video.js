@@ -7,12 +7,13 @@ class Node_ {
   constructor(tag) {
     this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.dataset = {}; this.style = {};
     this.hidden = false; this.parent = null;
-    this.classList = {add() {}, remove() {}};
+    this.classList = {add() {}, remove() {}, toggle() {}};
   }
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || new Set()).add(f); }
   removeEventListener(t, f) { if (this.listeners[t]) this.listeners[t].delete(f); }
   fire(t) { for (const f of [...(this.listeners[t] || [])]) f({}); }
   append(...c) { for (const x of c) if (x instanceof Node_) { x.remove(); x.parent = this; this.children.push(x); } }
+  insertBefore(n, at) { n.remove(); n.parent = this; this.children.splice(at ? this.children.indexOf(at) : this.children.length, 0, n); }
   replaceChildren(...c) { this.children = []; this.append(...c); }
   replaceWith(n) { const p = this.parent; if (!p) return; n.remove(); n.parent = p; p.children[p.children.indexOf(this)] = n; this.parent = null; }
   remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }

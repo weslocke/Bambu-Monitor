@@ -9,7 +9,7 @@ from contextlib import closing
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
-TZ = ZoneInfo(os.environ.get("PRINTVAULT_TZ", "Europe/Brussels"))
+TZ = ZoneInfo(os.environ.get("BAMBU_MONITOR_TZ", "Europe/Brussels"))
 
 # Starting values for a Bambu Lab P2S; adjust them on the printer's maintenance page.
 # (name, interval in print hours or None, interval in days or None)

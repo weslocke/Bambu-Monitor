@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Printers · Printvault{% endblock %}
+{% block title %}Printers · Bambu Monitor{% endblock %}
 {% block content %}
 <header class="dhead">
   <div><h1 class="dtitle">Printers</h1></div>
@@ -28,7 +28,8 @@
       <div class="actions">
         <a class="btn small" href="{{ url_for('index', printer=pr.id) }}">{{ icon('grid') }}<span>Prints</span></a>
         <a class="btn small" href="{{ url_for('printer_maintenance', printer_id=pr.id) }}">{{ icon('wrench') }}<span>Maintenance</span>{% if due[pr.id] %} <span class="duebadge">{{ icon('alert', 'bico') }}{{ due[pr.id] }} due</span>{% endif %}</a>
-        {% if cams[pr.id] %}<a class="btn small" href="{{ url_for('camera_stream', printer_id=pr.id) }}" target="_blank" rel="noopener">{{ icon('video') }}<span>Camera</span></a>{% endif %}
+        {% if cams[pr.id] %}<a class="btn small" href="{{ url_for('camera_page', printer_id=pr.id) }}" target="_blank" rel="noopener">{{ icon('video') }}<span>Camera</span></a>{% endif %}
+        {% if pr.mqtt_enabled %}<form method="post" action="{{ url_for('check_printer', printer_id=pr.id) }}"><button class="btn small">{{ icon('link') }}<span>Check connection</span></button></form>{% endif %}
         <a class="btn small ghost" href="{{ url_for('edit_printer', printer_id=pr.id) }}">{{ icon('edit') }}<span>Edit</span></a>
       </div>
     </div>
@@ -39,7 +40,7 @@
 <div class="empty">
   {{ icon('printer') }}
   <h2>No printers yet</h2>
-  <p>Add your printer to link prints to it. With a Bambu Lab printer, Printvault can also follow prints live (read-only).</p>
+  <p>Add your printer to link prints to it. With a Bambu Lab printer, Bambu Monitor can also follow prints live (read-only).</p>
   <div class="actions"><a class="btn primary" href="{{ url_for('new_printer') }}">{{ icon('plus') }}<span>Add your first printer</span></a></div>
 </div>
 {% endif %}

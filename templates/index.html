@@ -1,34 +1,15 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}{{ "Search: " ~ q ~ " · " if q }}Printvault{% endblock %}
+{% block title %}{{ "Search: " ~ q ~ " · " if q }}Bambu Monitor{% endblock %}
 {% block content %}
-{% if not filtered and (all_printers or finished) %}
-<section class="hero" aria-label="Printers and last finished prints">
-  <div class="hlive" id="live" hidden></div>
-  <div class="hcol">
-    <div class="hstats" id="hstats" hidden></div>
-    {% for p in finished %}
-    <a class="fin" href="{{ url_for('show_print', print_id=p.id) }}">
-      <div class="fmedia">{% if p.cover %}<img src="{{ thumb_url(p.cover) }}" alt="" loading="lazy">{% else %}{{ ui.noimg("") }}{% endif %}</div>
-      <div class="fbody">
-        <p class="eyebrow">{{ "Last finished" if loop.first else "Before that" }}</p>
-        {{ ui.badge(p.status) }}
-        <h3 class="ctitle">{{ p.name }}</h3>
-        <div class="meta">
-          <span class="m num">{{ icon('clock') }}<span class="sr">Print time: </span>{{ p.print_time_min|duration }}</span>
-          <span class="m num">{{ icon('calendar') }}<span class="sr">Finished: </span>{{ (p.finished_at or p.printed_on)|day if (p.finished_at or p.printed_on) else "–" }}</span>
-          {{ ui.swatches(p) }}
-        </div>
-      </div>
-    </a>
-    {% endfor %}
-  </div>
-</section>
+{% if not filtered and all_printers %}
+<section class="hlive" id="live" aria-label="Printers" hidden></section>
 {% endif %}
 
 <div class="sectionhead">
   <h2>{% if q %}Results for “{{ q }}”{% elif filtered %}Filtered prints{% else %}All prints{% endif %}</h2>
   <span class="summary num">{{ prints|length }} of {{ stats.n }} prints · {{ "%.2f"|format(stats.grams / 1000) }} kg · {{ stats.minutes|duration }} printed</span>
+  <span class="morelinks"><a class="link" href="{{ url_for('all_videos') }}">Timelapses</a> <a class="link" href="{{ url_for('statistics') }}">Statistics</a></span>
 </div>
 
 {% macro chip(key, value, text, n=None, ic=None) -%}
@@ -39,7 +20,7 @@
 <nav class="filters" aria-label="Filters">
   <div class="chips">
     <span class="lbl" id="f-status">Status</span>
-    <a class="chip" href="{{ filter_url() }}"{% if not (material or status or printer or fail or nozzle) %} aria-current="true"{% endif %}>All <span class="n">{{ stats.n }}</span></a>
+    <a class="chip" href="{{ filter_url() }}"{% if not (material or status or printer or fail or nozzle or video) %} aria-current="true"{% endif %}>All <span class="n">{{ stats.n }}</span></a>
     {% for s in statuses if counts.status.get(s) or status == s %}{{ chip('status', s, s|label, counts.status.get(s, 0), status_icons[s]) }}{% endfor %}
   </div>
   {% if status == 'failed' and counts.fail %}
@@ -67,6 +48,12 @@
     {% for pr in all_printers %}{{ chip('printer', pr.id, pr.name, None, 'printer') }}{% endfor %}
   </div>
   {% endif %}
+  {% if counts.video or video %}
+  <div class="chips">
+    <span class="lbl">Video</span>
+    {{ chip('video', 1, 'Has a timelapse', counts.video, 'video') }}
+  </div>
+  {% endif %}
 </nav>
 
 {% if prints %}
@@ -77,14 +64,14 @@
 <div class="empty">
   {{ icon('search') }}
   <h2>Nothing found</h2>
-  <p>No prints match {% if q %}“{{ q }}”{% if filtered and (material or status or printer or fail or nozzle) %} with these filters{% endif %}{% else %}these filters{% endif %}.</p>
+  <p>No prints match {% if q %}“{{ q }}”{% if filtered and (material or status or printer or fail or nozzle or video) %} with these filters{% endif %}{% else %}these filters{% endif %}.</p>
   <div class="actions"><a class="btn" href="{{ url_for('index') }}">{{ icon('x') }}<span>Clear search and filters</span></a></div>
 </div>
 {% else %}
 <div class="empty">
   {{ icon('logo') }}
   <h2>No prints yet</h2>
-  <p>Add a print by hand, import a MakerWorld link or a sliced 3MF, or connect a printer and let Printvault keep track by itself.</p>
+  <p>Add a print by hand, import a MakerWorld link or a sliced 3MF, or connect a printer and let Bambu Monitor keep track by itself.</p>
   <div class="actions">
     <a class="btn primary" href="{{ url_for('new_print') }}">{{ icon('plus') }}<span>New print</span></a>
     {% if not all_printers %}<a class="btn" href="{{ url_for('new_printer') }}">{{ icon('printer') }}<span>Add a printer</span></a>{% endif %}
@@ -92,4 +79,4 @@
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script src="{{ static_v('live.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ static_v('layers.js') }}" data-worker="{{ static_v('gcode.js') }}"></script><script src="{{ static_v('live.js') }}"></script>{% endblock %}

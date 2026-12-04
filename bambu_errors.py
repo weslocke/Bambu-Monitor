@@ -29,7 +29,7 @@ import json
 import logging
 import os
 
-log = logging.getLogger("printvault.errors")
+log = logging.getLogger("bambu_monitor.errors")
 
 DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bambu_errors_data.json")
 WIKI_HOME = "https://wiki.bambulab.com/en/hms/home"

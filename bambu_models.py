@@ -20,6 +20,7 @@ MODELS = {
     "p1p": ("P1P", TCP6000),
     "p1s": ("P1S", TCP6000),
     "p2s": ("P2S", RTSPS),
+    "p3c": ("P3C", RTSPS),
     "x1": ("X1", RTSPS),
     "x1c": ("X1C", RTSPS),
     "x1e": ("X1E", RTSPS),
@@ -36,7 +37,7 @@ _GUESS = [
     ("a1_mini", r"A1\s*MINI"), ("h2d_pro", r"H2D\s*PRO"),
     ("x1c", r"X1\s*C(ARBON)?\b"), ("x1e", r"X1\s*E\b"), ("x1", r"X1\b"),
     ("h2c", r"H2C\b"), ("h2d", r"H2D\b"), ("h2s", r"H2S\b"),
-    ("p1p", r"P1P\b"), ("p1s", r"P1S\b"), ("p2s", r"P2S\b"), ("a1", r"A1\b"),
+    ("p1p", r"P1P\b"), ("p1s", r"P1S\b"), ("p2s", r"P2S\b"), ("p3c", r"P3C\b"), ("a1", r"A1\b"),
 ]
 
 

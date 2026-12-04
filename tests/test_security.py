@@ -82,31 +82,31 @@ class CrossSiteTest(Base):
 
 class HostTest(Base):
     def test_parse(self):
-        self.assertEqual(security.parse_hosts(" Printvault.Example , nas.lan:8100,, "), {"printvault.example", "nas.lan"})
+        self.assertEqual(security.parse_hosts(" Bambu-Monitor.Example , nas.lan:8100,, "), {"bambu-monitor.example", "nas.lan"})
         self.assertEqual(security.parse_hosts(None), set())
 
     def test_allowed(self):
         ok = ("localhost", "localhost:8100", "127.0.0.1:8100", "192.0.2.10", "[::1]:8100", "[2001:db8::1]",
-              "printvault.example", "PRINTVAULT.example:443", "printvault.example.")
+              "bambu-monitor.example", "BAMBU-MONITOR.example:443", "bambu-monitor.example.")
         for host in ok:
-            self.assertTrue(security.host_allowed(host, {"printvault.example"}), host)
-        for host in ("evil.example", "printvault.example.evil.com", "sub.printvault.example", "", None,
+            self.assertTrue(security.host_allowed(host, {"bambu-monitor.example"}), host)
+        for host in ("evil.example", "bambu-monitor.example.evil.com", "sub.bambu-monitor.example", "", None,
                      "localhost.evil.example", "192.0.2.10.evil.example", "[::1", "999.1.1.1"):
-            self.assertFalse(security.host_allowed(host, {"printvault.example"}), host)
+            self.assertFalse(security.host_allowed(host, {"bambu-monitor.example"}), host)
 
     def test_refused_host_says_what_to_do(self):
         with self.assertLogs(app.app.logger, "WARNING") as logs:
-            r = self.c.get("/", base_url="http://printvault.example")
+            r = self.c.get("/", base_url="http://bambu-monitor.example")
         self.assertEqual(r.status_code, 421)
         self.assertEqual(r.mimetype, "text/plain")
         for text in (logs.output[0], r.get_data(as_text=True)):
-            self.assertIn("printvault.example", text)
+            self.assertIn("bambu-monitor.example", text)
             self.assertIn("ALLOWED_HOSTS", text)
         self.assertNotIn("TRUSTED_PROXIES", logs.output[0])
 
     def test_log_hint_for_forgotten_trusted_proxies(self):
         with self.assertLogs(app.app.logger, "WARNING") as logs:
-            self.c.get("/", base_url="http://backend", headers={"X-Forwarded-Host": "printvault.example"})
+            self.c.get("/", base_url="http://backend", headers={"X-Forwarded-Host": "bambu-monitor.example"})
         self.assertIn("TRUSTED_PROXIES", logs.output[0])
 
     def test_log_injection(self):
@@ -125,10 +125,10 @@ class HostTest(Base):
         original = app.app.wsgi_app
         app.app.wsgi_app = app.apply_proxy_fix(original, 1)
         try:
-            with mock.patch.dict(app.app.config, {"ALLOWED_HOSTS": {"printvault.example"}}):
-                h = {"X-Forwarded-Host": "printvault.example", "X-Forwarded-Proto": "https"}
+            with mock.patch.dict(app.app.config, {"ALLOWED_HOSTS": {"bambu-monitor.example"}}):
+                h = {"X-Forwarded-Host": "bambu-monitor.example", "X-Forwarded-Proto": "https"}
                 self.assertEqual(self.c.get("/", base_url="http://backend:5000", headers=h).status_code, 200)
-                h["Origin"] = "https://printvault.example"
+                h["Origin"] = "https://bambu-monitor.example"
                 self.assertEqual(self.c.post("/print/new", data={"name": "x"}, base_url="http://backend:5000",
                                              headers=h).status_code, 302)
                 with self.assertLogs(app.app.logger, "WARNING"):
@@ -138,9 +138,9 @@ class HostTest(Base):
             app.app.wsgi_app = original
 
     def test_forwarded_host_ignored_without_proxy(self):
-        with mock.patch.dict(app.app.config, {"ALLOWED_HOSTS": {"printvault.example"}}), \
+        with mock.patch.dict(app.app.config, {"ALLOWED_HOSTS": {"bambu-monitor.example"}}), \
                 self.assertLogs(app.app.logger, "WARNING"):
-            r = self.c.get("/", base_url="http://evil.example", headers={"X-Forwarded-Host": "printvault.example"})
+            r = self.c.get("/", base_url="http://evil.example", headers={"X-Forwarded-Host": "bambu-monitor.example"})
         self.assertEqual(r.status_code, 421)
 
 
@@ -272,14 +272,14 @@ class UploadTest(Base):
                                            ("c.gif", b"GIF89a", "gif"), ("d.webp", b"RIFF1234WEBP", "webp_pipe")):
                 Path(d, name).write_bytes(content)
                 with mock.patch("subprocess.run", side_effect=OSError("x")) as run, \
-                        self.assertLogs("printvault.thumbs", "WARNING"):
+                        self.assertLogs("bambu_monitor.thumbs", "WARNING"):
                     thumbs.make(d, name)
                 cmd = run.call_args[0][0]
                 self.assertEqual(cmd[cmd.index("-f") + 1], demuxer)
                 self.assertLess(cmd.index("-f"), cmd.index("-i"))
                 self.assertEqual(cmd[cmd.index("-protocol_whitelist") + 1], "file")
             Path(d, "e.jpg").write_bytes(b"ffconcat version 1.0\nfile a.jpg\n")
-            with mock.patch("subprocess.run") as run, self.assertLogs("printvault.thumbs", "WARNING"):
+            with mock.patch("subprocess.run") as run, self.assertLogs("bambu_monitor.thumbs", "WARNING"):
                 self.assertFalse(thumbs.make(d, "e.jpg"))
             run.assert_not_called()
 
@@ -436,11 +436,11 @@ class DeploymentTest(unittest.TestCase):
 
     def test_compose_binds_to_localhost_by_default(self):
         text = (ROOT / "docker-compose.yml").read_text()
-        self.assertIn('"${PRINTVAULT_BIND:-127.0.0.1}:8100:5000"', text)
+        self.assertIn('"${BAMBU_MONITOR_BIND:-127.0.0.1}:8100:5000"', text)
         self.assertNotIn('"0.0.0.0:', text)
 
     def test_documented(self):
-        for name in ("PRINTVAULT_BIND", "ALLOWED_HOSTS"):
+        for name in ("BAMBU_MONITOR_BIND", "ALLOWED_HOSTS"):
             self.assertIn(name, (ROOT / ".env.example").read_text())
             self.assertIn(name, (ROOT / "README.md").read_text())
 

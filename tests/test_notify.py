@@ -127,7 +127,7 @@ class NotifierTest(unittest.TestCase):
     def test_send_failure_is_logged_not_raised(self):
         set_cfg()
         n = notify.Notifier(app.DB_PATH, urlopen=FakeUrlopen(fail=OSError("gone")), background=False)
-        with self.assertLogs("printvault.notify", "WARNING"):
+        with self.assertLogs("bambu_monitor.notify", "WARNING"):
             self.assertTrue(n("failed", "a", "b"))
 
 
@@ -190,7 +190,7 @@ class TrackerNotifyTest(unittest.TestCase):
             raise RuntimeError("broken")
         t = ml.PrinterTracker(self.pid, "P2S", app.DB_PATH, clock=self.clock, notifier=broken)
         t.handle(report("RUNNING"))
-        with self.assertLogs("printvault.mqtt", "ERROR"):
+        with self.assertLogs("bambu_monitor.mqtt", "ERROR"):
             t.handle(report("FINISH"))
         with db_conn() as db:
             self.assertEqual(db.execute("SELECT status FROM prints").fetchone()[0], "succeeded")

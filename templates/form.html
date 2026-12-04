@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ "Edit" if p.id else "New print" }} · Printvault{% endblock %}
+{% block title %}{{ "Edit" if p.id else "New print" }} · Bambu Monitor{% endblock %}
 {% block content %}
 <a class="crumb" href="{{ url_for('show_print', print_id=p.id) if p.id else url_for('index') }}">{{ icon('back') }}{{ "Back to the print" if p.id else "All prints" }}</a>
 <header class="dhead"><div>

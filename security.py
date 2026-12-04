@@ -2,7 +2,7 @@
 
 - Host check: only localhost, IP addresses and the names in ALLOWED_HOSTS. A DNS rebinding attack needs
   a host name of its own, so it stops here.
-- Cross-site check: a request that changes something must come from Printvault's own pages.
+- Cross-site check: a request that changes something must come from Bambu Monitor's own pages.
 - Response headers.
 """
 import ipaddress
@@ -12,7 +12,7 @@ from urllib.parse import unquote, urlsplit
 from flask import Response, current_app, request, url_for
 from werkzeug.exceptions import BadRequest, HTTPException
 
-log = logging.getLogger("printvault.security")
+log = logging.getLogger("bambu_monitor.security")
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -80,7 +80,7 @@ def _same_host(url, host):
 
 
 def cross_site(headers, host):
-    """Why this request does not come from Printvault's own pages, or None when it does. Browsers send
+    """Why this request does not come from Bambu Monitor's own pages, or None when it does. Browsers send
     Sec-Fetch-Site (over HTTPS and on localhost) and Origin with every POST; without any of these
     headers it is not a browser (e.g. curl)."""
     site = headers.get("Sec-Fetch-Site")
@@ -94,7 +94,7 @@ def cross_site(headers, host):
 
 
 def own_page(referrer):
-    """Relative URL of the Printvault page a Referer points to, or None when it is not one. The URL is built
+    """Relative URL of the Bambu Monitor page a Referer points to, or None when it is not one. The URL is built
     anew from the matching route; nothing of the header itself ends up in it but the route's arguments."""
     if not referrer or not _same_host(referrer, request.host):
         return None
@@ -129,7 +129,7 @@ def check_request():
         reason = cross_site(request.headers, host)
         if reason:
             current_app.logger.warning("Refused a cross-site %s %r for host %r (%r)", request.method, request.path, host, reason)
-            return _refuse(403, "Refused: this request came from another website. Open Printvault and try again.")
+            return _refuse(403, "Refused: this request came from another website. Open Bambu Monitor and try again.")
     return None
 
 

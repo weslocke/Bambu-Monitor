@@ -1,29 +1,29 @@
-name: printvault
+name: bambu-monitor
 
 services:
-  printvault:
+  bambu-monitor:
     build: .
-    image: printvault:local
-    container_name: printvault
+    image: bambu-monitor:local
+    container_name: bambu-monitor
     restart: unless-stopped
     user: "${UID:-1000}:${GID:-1000}"
     env_file: .env
     environment:
-      LIVE_URL: http://printvault-mqtt:8101/live
+      LIVE_URL: http://bambu-monitor-mqtt:8101/live
     ports:
-      # Only this machine by default. PRINTVAULT_BIND=0.0.0.0 in .env opens it to the LAN;
-      # Printvault has no login, so only do that on a network you trust.
-      - "${PRINTVAULT_BIND:-127.0.0.1}:8100:5000"
+      # Only this machine by default. BAMBU_MONITOR_BIND=0.0.0.0 in .env opens it to the LAN;
+      # Bambu Monitor has no login, so only do that on a network you trust.
+      - "${BAMBU_MONITOR_BIND:-127.0.0.1}:8100:5000"
     volumes:
       - ./data:/data
     networks:
-      - printvault
+      - bambu-monitor
 
   # Listens (read-only) via MQTT to the printers that have an IP, serial number and access code
-  # in Printvault. Live status on :8101, only reachable inside the printvault network.
-  printvault-mqtt:
-    image: printvault:local
-    container_name: printvault-mqtt
+  # in Bambu Monitor. Live status on :8101, only reachable inside the bambu-monitor network.
+  bambu-monitor-mqtt:
+    image: bambu-monitor:local
+    container_name: bambu-monitor-mqtt
     restart: unless-stopped
     user: "${UID:-1000}:${GID:-1000}"
     env_file: .env
@@ -32,12 +32,12 @@ services:
       LIVE_PORT: "8101"
     command: ["python", "-u", "mqtt_listener.py"]
     depends_on:
-      - printvault
+      - bambu-monitor
     volumes:
       - ./data:/data
     networks:
-      - printvault
+      - bambu-monitor
 
 networks:
-  printvault:
-    name: printvault
+  bambu-monitor:
+    name: bambu-monitor

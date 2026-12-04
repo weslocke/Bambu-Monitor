@@ -1,4 +1,5 @@
 """Where the data is, and the database schema. Shared by the web app and the listener."""
+import logging
 import os
 import sqlite3
 from contextlib import closing
@@ -8,7 +9,20 @@ import maintenance
 
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
-DB_PATH = os.path.join(DATA_DIR, "printvault.db")
+DB_PATH = os.path.join(DATA_DIR, "printvault.db")       # a data folder from Printvault keeps its database
+if not os.path.exists(DB_PATH):
+    DB_PATH = os.path.join(DATA_DIR, "bambu-monitor.db")
+FRAMES_DIR = os.path.join(DATA_DIR, "frames")   # pictures of the timelapses being made
+
+
+def env_number(name, default):
+    """A number from the environment. Empty or not a number: the default, instead of refusing to start."""
+    value = (os.environ.get(name) or "").strip()
+    try:
+        return float(value) if value else float(default)
+    except ValueError:
+        logging.getLogger("bambu_monitor").warning("%s=%r is not a number; using %s", name, value, default)
+        return float(default)
 
 
 def connect(path):
@@ -100,6 +114,16 @@ CREATE TABLE IF NOT EXISTS maintenance_tasks (
     notes TEXT DEFAULT '',
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS timelapses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    printer_id INTEGER NOT NULL REFERENCES printers(id) ON DELETE CASCADE,
+    remote_name TEXT NOT NULL,
+    size INTEGER,
+    print_id INTEGER REFERENCES prints(id) ON DELETE SET NULL,
+    state TEXT NOT NULL,
+    seen_at TEXT NOT NULL,
+    UNIQUE (printer_id, remote_name)
+);
 CREATE TABLE IF NOT EXISTS files (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     print_id INTEGER NOT NULL REFERENCES prints(id) ON DELETE CASCADE,
@@ -120,11 +144,17 @@ MIGRATIONS = {
                ("started_at", "TEXT"), ("finished_at", "TEXT"), ("print_error", "INTEGER"),
                ("task_id", "TEXT"), ("source", "TEXT"),
                ("plate_count", "INTEGER"), ("nozzle_type", "TEXT"), ("speed_profile", "TEXT"),
-               ("spaghetti_detection", "INTEGER"), ("first_layer_inspection", "INTEGER")],
+               ("spaghetti_detection", "INTEGER"), ("first_layer_inspection", "INTEGER"),
+               # name of the timelapse on the printer, and whether the printer recorded one (both from its reports)
+               ("timelapse_file", "TEXT"), ("timelapse_on", "INTEGER"),
+               # whether the printer was asked for the sliced file (once per print)
+               ("model_checked", "INTEGER")],
     "printers": [("ip", "TEXT"), ("serial", "TEXT"), ("access_code", "TEXT"),
                  ("mqtt_enabled", "INTEGER DEFAULT 0"),
                  # bambu_models.MODELS value; camera_type only counts for 'other' (rtsps / tcp6000 / none)
-                 ("bambu_model", "TEXT"), ("camera_type", "TEXT")],
+                 ("bambu_model", "TEXT"), ("camera_type", "TEXT"),
+                 # whether Bambu Monitor makes its own timelapse from the camera (recorder.py)
+                 ("record_timelapse", "INTEGER DEFAULT 1")],
 }
 
 
@@ -143,6 +173,8 @@ def init_db():
                         if "duplicate column" not in str(e):
                             raise
         db.execute("CREATE INDEX IF NOT EXISTS idx_print_ams_print ON print_ams(print_id)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_files_print ON files(print_id, kind)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_timelapses_print ON timelapses(print_id)")
         # Printers from before the model list: recognise the model in the free-text field
         # (e.g. 'Bambu Lab P2S' → p2s). Only where nothing was chosen yet.
         for pid, text in db.execute("SELECT id, model FROM printers WHERE bambu_model IS NULL").fetchall():

@@ -1,4 +1,4 @@
-/* Printvault — shared helpers and the printer status in the sidebar. Plain JS, no build step. */
+/* Bambu Monitor — shared helpers and the printer status in the sidebar. Plain JS, no build step. */
 (function () {
   "use strict";
   const PV = window.PV = {};

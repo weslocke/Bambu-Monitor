@@ -125,10 +125,10 @@ class PrinterFormTest(unittest.TestCase):
         sup = ml.Supervisor(app.DB_PATH)
         cfg = {"id": 1, "ip": "10.0.0.2", "access_code": CODE, "bambu_model": "a1", "camera_type": None}
         with mock.patch("camera.grab_snapshot", side_effect=camera.CameraError("x")) as grab, \
-                self.assertLogs("printvault.mqtt", "WARNING"):
+                self.assertLogs("bambu_monitor.mqtt", "WARNING"):
             sup._snapshot_worker(cfg, 1, "succeeded")
         self.assertEqual(grab.call_args.kwargs["route"], "tcp6000")
-        with mock.patch("camera.grab_snapshot") as grab, self.assertLogs("printvault.mqtt", "INFO"):
+        with mock.patch("camera.grab_snapshot") as grab, self.assertLogs("bambu_monitor.mqtt", "INFO"):
             sup._snapshot_worker({**cfg, "bambu_model": "other"}, 1, "succeeded")
         grab.assert_not_called()
 
@@ -178,7 +178,7 @@ class JpegStreamTest(unittest.TestCase):
         fake = FakeCamera(chunks)
         with camera.JpegStream("10.0.0.2", CODE, timeout=5, connect=fake.connect) as stream:
             got = []
-            with self.assertLogs("printvault.camera", "WARNING"):   # the non-JPEG image is skipped
+            with self.assertLogs("bambu_monitor.camera", "WARNING"):   # the non-JPEG image is skipped
                 with self.assertRaises(camera.CameraError):          # then the printer closes
                     for frame in stream.frames():
                         got.append(frame)

@@ -1,4 +1,4 @@
-/* Printvault — live status from /api/live (the MQTT listener).
+/* Bambu Monitor — live status from /api/live (the MQTT listener).
    Home page: hero per printer (camera image, progress, temperatures, AMS) and live camera images on
    the cards of running prints. Detail page: live box for the print that is running now. */
 (function () {
@@ -6,8 +6,8 @@
   const {el, icon, dur, deg, fmt} = PV;
   PV.ownsLive = true;
   const SNAP_MS = 30000;
+  const WATCH_MS = 20000;   // how often to check that live video is still live; starting a stream takes a few seconds
   const hero = document.getElementById("live");
-  const hstats = document.getElementById("hstats");
   const pageLive = document.getElementById("pagelive");
   const snapUrl = id => `/printers/${id}/snapshot.jpg?t=${Date.now()}`;
   const isActive = p => PV.ACTIVE.includes(p.gcode_state);
@@ -212,19 +212,21 @@
     img.hidden = true;
     tag.hidden = true;
     box.append(ph, img, tag, ctl, msg);
-    let want = null, timer = null, fallback = null, video = false;
+    let want = null, timer = null, fallback = null, video = false, watch = null;
     const vbtn = el("button", "btn small glass");
     vbtn.type = "button";
     vbtn.setAttribute("aria-pressed", "false");
     vbtn.append(icon("video"), el("span", null, "Live video"));
     const tab = el("a", "btn small glass icon");
-    tab.href = `/printers/${printerId}/camera.mjpg`;
+    tab.href = `/printers/${printerId}/camera`;
     tab.target = "_blank";
     tab.rel = "noopener";
     tab.title = "Open the live video in a new tab";
     tab.setAttribute("aria-label", "Open the live video in a new tab");
     tab.append(icon("external"));
     if (hasCamera) ctl.append(vbtn, tab);
+    const OFF_TEXT = "LAN Only Liveview is off on the printer. Turn it on at the printer's screen to see the camera.";
+    let off = false;
 
     function setTag(kind) {
       tag.hidden = !(kind === "snap" || kind === "video");
@@ -239,9 +241,7 @@
     img.addEventListener("error", () => {
       if (!img.getAttribute("src")) return;
       if (video) {
-        stopVideo();
-        msg.textContent = "No live video. Is LAN live view enabled on the printer?";
-        msg.hidden = false;
+        videoFailed();
         return;
       }
       if (want && want.kind === "snap" && fallback && img.src.indexOf(fallback) === -1) {
@@ -255,6 +255,23 @@
     });
     img.addEventListener("load", () => { if (video) msg.hidden = true; });
 
+    // When the stream dries up the browser keeps showing the last image without any event, so ask the server.
+    const videoStatus = () => fetch(`/printers/${printerId}/camera.json`, {cache: "no-store"}).then(r => r.json());
+    async function videoFailed() {
+      stopVideo();
+      let text = "No live video from the printer right now.";
+      try { text = (await videoStatus()).text || text; } catch (e) { /* keep the general text */ }
+      if (video) return;
+      msg.textContent = off ? OFF_TEXT : text;
+      msg.hidden = false;
+    }
+    async function watchVideo() {
+      const mine = watch;
+      let live = true;
+      try { live = (await videoStatus()).live; } catch (e) { live = false; }
+      if (video && watch === mine && !live) videoFailed();
+    }
+
     function apply() {
       clearInterval(timer);
       if (video) return;
@@ -265,7 +282,11 @@
         timer = setInterval(() => {
           if (document.hidden || video) return;
           const next = new Image();   // load first, then swap: no flicker
-          next.onload = () => { if (!video) img.src = next.src; };
+          next.onload = () => {
+            if (video || !want || want.kind !== "snap") return;
+            setTag("snap");   // also after a failure: the camera is back
+            show(next.src, "Camera image of the printer");
+          };
           next.src = snapUrl(want.url);
         }, SNAP_MS);
       } else {
@@ -275,6 +296,8 @@
     function startVideo() {
       video = true;
       clearInterval(timer);
+      clearInterval(watch);
+      watch = setInterval(watchVideo, WATCH_MS);
       vbtn.setAttribute("aria-pressed", "true");
       setTag("video");
       msg.textContent = "Loading live video…";
@@ -283,8 +306,10 @@
     }
     function stopVideo() {
       video = false;
+      clearInterval(watch);
       vbtn.setAttribute("aria-pressed", "false");
-      msg.hidden = true;
+      msg.hidden = !off;
+      if (off) msg.textContent = OFF_TEXT;
       img.removeAttribute("src");
       apply();
     }
@@ -305,59 +330,93 @@
         want = kind ? {kind, url, key} : null;
         apply();
       },
+      setOff(isOff) {   // the printer reports its camera stream as switched off
+        isOff = !!isOff;
+        if (isOff === off) return;
+        off = isOff;
+        vbtn.disabled = tab.hidden = off;
+        if (off && video) stopVideo();
+        msg.textContent = off ? OFF_TEXT : "";
+        msg.hidden = !off;
+      },
       stop() {   // the box is removed from the page
         document.removeEventListener("visibilitychange", onVisibility);
         clearInterval(timer);
+        clearInterval(watch);
         video = false;
         img.removeAttribute("src");
       },
     };
   }
   function chooseMedia(p, media) {
-    const active = isActive(p);
-    if (active && p.camera && !p.own_cover) media.set("snap", p.printer_id, p.cover || p.printer_photo);
+    const active = isActive(p), cam = p.camera && !p.camera_off;
+    media.setOff(p.camera_off);
+    if (active && cam && !p.own_cover) media.set("snap", p.printer_id, p.cover || p.printer_photo);
     else if (p.cover) media.set("img", p.cover);
-    else if (active && p.camera) media.set("snap", p.printer_id, p.printer_photo);
+    else if (active && cam) media.set("snap", p.printer_id, p.printer_photo);
     else if (p.printer_photo) media.set("img", p.printer_photo);
     else media.set(null);
   }
 
+  // ---------- 3D view of the running print, next to the camera ----------
+  let show3d = window.innerWidth >= 900;   // the file can be large: on a phone only when asked for
+  try { show3d = JSON.parse(localStorage.getItem("pv-3d")) ?? show3d; } catch (e) { /* private window */ }
+  function placeModel(item, p) {
+    const url = p.view ? p.view.url : null;
+    if (!item.btn) {
+      item.btn = el("button", "btn small glass");
+      item.btn.type = "button";
+      item.btn.append(icon("layers"), el("span", null, "3D model"));
+      item.btn.addEventListener("click", () => {
+        show3d = !show3d;
+        try { localStorage.setItem("pv-3d", show3d); } catch (e) { /* private window */ }
+        for (const it of items.values()) if (it.btn) placeModel(it, it.last);
+      });
+      item.media.el.querySelector(".camctl").append(item.btn);
+    }
+    item.last = p;
+    item.btn.hidden = !url;
+    item.btn.setAttribute("aria-pressed", String(show3d));
+    const want = show3d ? url : null;
+    if (want !== item.modelUrl) {
+      if (item.model) item.model.stop();
+      item.model = want ? PV.layers({url: want, plate: p.plate_idx}) : null;
+      item.modelUrl = want;
+      if (item.model) item.media.el.after(item.model.el);
+      item.stage.classList.toggle("two", !!want);
+    }
+    if (item.model) item.model.layer(p.gcode_state === "PREPARE" ? 0 : p.layer || 0);
+  }
+  function dropItem(item) {
+    if (item.media) item.media.stop();
+    if (item.model) item.model.stop();
+    item.root.remove();
+  }
+
   // ---------- hero ----------
-  function overlay(p) {
-    const st = PV.state(p);
-    const ov = el("div", "overlay");
-    const head = el("div", "hhead"), pr = el("span", "printer");
-    pr.append(icon("printer"), p.printer || "Printer");
-    head.append(pr, PV.badge(st));
-    const h = el("h1", "htitle");
+  function headOf(p) {
+    const head = el("header", "hhead"), h = el("h1", "htitle"), who = el("div"), pr = el("span", "printer");
     if (p.print_id) {
       const a = el("a", null, p.name || "Print");
       a.href = "/print/" + p.print_id;
       h.append(a);
     } else h.textContent = p.name || "Print";
-    ov.append(head, h);
-    const sub = [];
-    if (p.plate_cnt > 1 && p.plate_idx) sub.push(`plate ${p.plate_idx} of ${p.plate_cnt}`);
-    if (p.gcode_state === "PAUSE") sub.push("paused");
-    if (sub.length) ov.append(el("p", "hsub", sub.join(" · ")));
-    ov.append(progress(p.percent));
-    const stats = el("div", "stats");
+    pr.append(icon("printer"), p.printer || "Printer");
+    if (p.plate_cnt > 1 && p.plate_idx) pr.append(` · plate ${p.plate_idx} of ${p.plate_cnt}`);
+    who.append(pr, h);
+    head.append(who, PV.badge(PV.state(p), "flat"));
+    return head;
+  }
+  function bodyOf(p) {
+    const body = el("div", "hbody"), job = el("div"), machine = el("div"), stats = el("div", "stats");
     stats.append(stat(`${p.percent ?? "–"}%`, "done"),
                  stat(`${p.layer ?? "–"}/${p.total_layers ?? "–"}`, "layer"),
                  stat(dur(p.remaining_min), "left"),
                  stat(PV.endClock(p.remaining_min) || "–", "done at"));
-    ov.append(stats);
-    return ov;
-  }
-  function statsBlock(p, withName) {
-    const box = el("div", "hstats");
-    if (withName) {
-      const h = el("h3");
-      h.append(icon("printer", "bico"), p.printer);
-      box.append(h);
-    }
-    for (const part of [temps(p), infoRow(p), hmsList(p), amsList(p)]) if (part) box.append(part);
-    return box;
+    for (const part of [progress(p.percent), stats, hmsList(p), infoRow(p)]) if (part) job.append(part);
+    for (const part of [temps(p), amsList(p)]) if (part) machine.append(part);
+    body.append(job, machine);
+    return body;
   }
   function idleCard(p, item) {
     const card = el("article", "hidle");
@@ -380,6 +439,11 @@
       } else last.append(`Last print: ${p.name}`);
       who.append(last);
     }
+    if (p.camera_off) {
+      const note = el("span", "meta camoff");
+      note.append(icon("alert", "bico"), "LAN Only Liveview is off on the printer");
+      who.append(note);
+    }
     card.append(pic, who);
     const t = temps(p);
     if (t) card.append(t);
@@ -387,54 +451,44 @@
     return card;
   }
 
-  const items = new Map();   // printer id → {kind, root, media, slot}
+  const items = new Map();   // printer id → {root, and when it is printing: media, stage, head, body, model}
   function renderHero(data) {
-    const printers = data.printers || [];
+    const printers = [...(data.printers || [])].sort((a, b) => isActive(b) - isActive(a));   // what is printing first
     hero.hidden = !printers.length;
-    const seen = new Set();
-    const activeOnes = printers.filter(isActive);
-    for (const p of printers) {
-      const kind = isActive(p) ? "active" : "idle";
-      let item = items.get(p.printer_id);
-      if (item && item.kind !== kind) {
-        if (item.media) item.media.stop();
-        item.root.remove();
-        item = null;
-      }
-      if (!item) {
-        item = {kind};
-        if (kind === "active") {
+    for (const [id, item] of items) {
+      const p = printers.find(x => x.printer_id === id);
+      if (p && isActive(p) === !!item.media) continue;
+      dropItem(item);
+      items.delete(id);
+    }
+    printers.forEach((p, i) => {
+      const item = items.get(p.printer_id) || {};
+      items.set(p.printer_id, item);
+      if (isActive(p)) {
+        if (!item.root) {
           item.root = el("article", "hmain");
           item.media = mediaBox(p.printer_id, p.camera);
-          item.root.append(item.media.el);
+          item.stage = el("div", "stage");
+          item.stage.append(item.media.el);
+          item.head = el("header");
+          item.body = el("div");
+          item.root.append(item.head, item.stage, item.body);
         }
-        items.set(p.printer_id, item);
-      }
-      if (kind === "active") {
         item.root.setAttribute("aria-label", `${p.printer}: ${p.name || "print"}`);
         chooseMedia(p, item.media);
-        const ov = overlay(p);
-        if (item.slot) item.slot.replaceWith(ov); else item.root.append(ov);
-        item.slot = ov;
+        placeModel(item, p);
+        const head = headOf(p), body = bodyOf(p);
+        item.head.replaceWith(head);
+        item.body.replaceWith(body);
+        Object.assign(item, {head, body});
       } else {
         const card = idleCard(p, item);
         if (item.root) item.root.replaceWith(card);
         item.root = card;
       }
-      hero.append(item.root);   // follow the order; moving does not break the stream
-      seen.add(p.printer_id);
-    }
-    for (const [id, item] of items) {
-      if (!seen.has(id)) {
-        if (item.media) item.media.stop();
-        item.root.remove();
-        items.delete(id);
-      }
-    }
-    if (hstats) {
-      hstats.replaceChildren(...activeOnes.map(p => statsBlock(p, activeOnes.length > 1)));
-      hstats.hidden = !activeOnes.length;
-    }
+      // only moved when the order changed: moving it would interrupt turning the 3D model
+      if (hero.children[i] !== item.root) hero.insertBefore(item.root, hero.children[i] || null);
+    });
   }
 
   // ---------- detail page: live box for this print ----------
@@ -442,6 +496,7 @@
     const id = Number(pageLive.dataset.print);
     const p = (data.printers || []).find(x => x.print_id === id && isActive(x));
     pageLive.hidden = !p;
+    if (PV.pageLayer) PV.pageLayer(p ? p.layer || 0 : null);
     if (!p) return;
     const head = el("div", "hhead"), pr = el("span", "printer");
     pr.append(icon("printer"), p.printer || "Printer");
@@ -455,15 +510,19 @@
     pageLive.replaceChildren(...parts);
   }
 
+  let missed = 0;   // polls in a row without an answer from the listener
   async function poll() {
     try {
       const data = await PV.fetchLive();
+      missed = data.available ? 0 : missed + 1;
       if (data.available) {
         activePrints = new Set((data.printers || []).filter(p => p.print_id && isActive(p)).map(p => p.print_id));
       }
       PV.sideStatus(data);
-      if (hero) renderHero(data);
-      if (pageLive) renderPage(data);
+      if (data.available || missed > 3) {   // one missed answer must not take a running video off the page
+        if (hero) renderHero(data);
+        if (pageLive) renderPage(data);
+      }
     } catch (e) { /* quiet: try again later */ }
     setTimeout(poll, document.hidden ? 30000 : (pageLive && !hero ? 10000 : 5000));
   }

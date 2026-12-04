@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.realpath(tempfile.mkdtemp(prefix="printvault-test-"))
+DATA_DIR = os.path.realpath(tempfile.mkdtemp(prefix="bambu-monitor-test-"))
 
 
 def check(path):

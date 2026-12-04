@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Settings · Printvault{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Settings · Bambu Monitor{% endblock %}
 {% block content %}
 <header class="dhead"><div><h1 class="dtitle">Settings</h1></div></header>
 <form class="form" method="post">
@@ -7,7 +8,7 @@
     <legend>{{ icon('bell') }}Notifications via ntfy</legend>
     <p class="hint">Install the ntfy app and subscribe to the same topic. On the public ntfy.sh server anyone who knows the topic can read along: pick a long, hard-to-guess topic or use your own server with a token.</p>
     <label>Server URL<input name="ntfy_url" value="{{ cfg.ntfy_url or '' }}" placeholder="https://ntfy.sh" autocomplete="off"></label>
-    <label>Topic<input name="ntfy_topic" value="{{ cfg.ntfy_topic or '' }}" placeholder="e.g. printvault-x7k2m9" autocomplete="off"></label>
+    <label>Topic<input name="ntfy_topic" value="{{ cfg.ntfy_topic or '' }}" placeholder="e.g. bambu-monitor-x7k2m9" autocomplete="off"></label>
     <label>Access token (optional)<input type="password" name="ntfy_token" value="" autocomplete="new-password"
       placeholder="{{ 'set, leave empty to keep (a new server needs it again)' if cfg.has_token else 'tk_…' }}"></label>
     {% if cfg.has_token %}<label class="check"><input type="checkbox" name="clear_token" value="1"> Clear token</label>{% endif %}
@@ -18,12 +19,44 @@
       <label class="check"><input type="checkbox" name="notify_finish" value="1" {% if cfg.notify_finish == '1' %}checked{% endif %}> Print finished</label>
       <label class="check"><input type="checkbox" name="notify_failed" value="1" {% if cfg.notify_failed == '1' %}checked{% endif %}> Print failed (with the error code as text)</label>
       <label class="check"><input type="checkbox" name="notify_maintenance" value="1" {% if cfg.notify_maintenance == '1' %}checked{% endif %}> Maintenance due</label>
+      <label class="check"><input type="checkbox" name="notify_paused" value="1" {% if cfg.notify_paused == '1' %}checked{% endif %}> Print paused, or a serious printer warning during a print</label>
+      <label class="check"><input type="checkbox" name="notify_camera" value="1" {% if cfg.notify_camera == '1' %}checked{% endif %}> LAN Only Liveview is off (some printers forget it after a restart)</label>
     </div>
+  </fieldset>
+  <fieldset class="wide">
+    <legend>{{ icon('video') }}Timelapses and model files</legend>
+    <p class="hint">When a print ends, the listener fetches its timelapse from the printer and keeps it with the print, whether the printer saved it on a USB stick or SD card or on its internal storage. The printer only records one when timelapse is switched on for that print.</p>
+    <div class="checks wide">
+      <label class="check"><input type="checkbox" name="timelapse_enabled" value="1" {% if cfg.timelapse_enabled == '1' %}checked{% endif %}> Download timelapses</label>
+      <label class="check"><input type="checkbox" name="timelapse_delete_remote" value="1" {% if cfg.timelapse_delete_remote == '1' %}checked{% endif %}> Delete a timelapse from the printer once it is stored here (frees the printer's storage)</label>
+      <label class="check"><input type="checkbox" name="models_enabled" value="1" {% if cfg.models_enabled == '1' %}checked{% endif %}> Attach the sliced model file to each print, also for the 3D view (on a P2S, first turn on “Store Sent Files on External Storage” in Bambu Studio under Device → Print Options)</label>
+    </div>
+    <label class="wide">Videos of failed prints<select name="timelapse_failed_days">
+      {% for d in failed_choices %}<option value="{{ d }}" {% if d == failed_days %}selected{% endif %}>{{ "Keep until I delete them" if d == 0 else "Delete after " ~ d ~ (" day" if d == 1 else " days") }}</option>{% endfor %}
+    </select><small>Counts for every video of a print that failed or was cancelled, also the ones already here. The print itself is kept.</small></label>
+    <p class="hint">Bambu Monitor can also make its own timelapse from the camera. That is set per printer, under <a class="link" href="{{ url_for('printers') }}">Printers</a> → Edit.</p>
   </fieldset>
   <div class="actions wide">
     <button class="btn primary">{{ icon('check') }}<span>Save</span></button>
     <button class="btn" form="testsend" {% if not (cfg.ntfy_url and cfg.ntfy_topic) %}disabled title="Save a URL and topic first"{% endif %}>{{ icon('send') }}<span>Send test notification</span></button>
   </div>
+  <fieldset class="wide">
+    <legend>{{ icon('info') }}About</legend>
+    <p class="hint">Bambu Monitor is built on two open-source projects, both under the MIT licence:</p>
+    <ul class="credits wide">
+      <li><a href="https://github.com/emphyri0/printvault" target="_blank" rel="noopener noreferrer">{{ icon('external') }}emphyri0/printvault</a> <span class="hint">by Emphyrio: the print log itself, which Bambu Monitor is a modified version of</span></li>
+      <li><a href="https://github.com/pmaxhogan/bambu-timelapse-sync" target="_blank" rel="noopener noreferrer">{{ icon('external') }}pmaxhogan/bambu-timelapse-sync</a> <span class="hint">by pmaxhogan: the method for fetching timelapses from the printer</span></li>
+    </ul>
+  </fieldset>
 </form>
+<section class="panel" id="storage">
+  <h2>Storage and backup</h2>
+  <p class="hint">{% for kind, (n, size) in usage.items() %}{{ {"photo": "Photos", "model": "Model files", "timelapse": "Timelapses from the printer", "recording": "Timelapses made by Bambu Monitor"}.get(kind, kind) }}: <span class="num">{{ n }} · {{ size|filesize }}</span>{{ " — " if not loop.last }}{% else %}No files yet.{% endfor %}</p>
+  <div class="actions">
+    <form method="post" action="{{ url_for('settings_backup') }}"><button class="btn">{{ icon('download') }}<span>Back up the database now</span></button></form>
+    {% if left[0] %}{{ ui.confirm("Remove " ~ left[0] ~ " leftover files (" ~ left[1]|filesize ~ ")", "Remove files that no print or printer uses any more?", url_for('settings_leftovers'), "Yes, remove", "btn danger") }}{% endif %}
+  </div>
+  <p class="hint">{% if backups %}Last backup: <span class="num">{{ backups[0][0] }} ({{ backups[0][1]|filesize }})</span>. {% endif %}Backups go to <span class="num">data/backups</span> on the server; the last 10 are kept. They hold the printers' access codes, so they cannot be downloaded here. Photos, videos and model files are in <span class="num">data/uploads</span>.</p>
+</section>
 <form id="testsend" method="post" action="{{ url_for('settings_test') }}"></form>
 {% endblock %}

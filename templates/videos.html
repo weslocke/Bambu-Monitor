@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Timelapses · Bambu Monitor{% endblock %}
+{% block content %}
+<header class="dhead"><div><h1 class="dtitle">Timelapses</h1>
+  <p class="sub num">{{ rows|length }} video{{ "s" if rows|length != 1 }} · {{ total|filesize }}</p></div></header>
+{% if rows %}
+<form method="post" action="{{ url_for('delete_videos') }}" id="videos">
+  <div class="vbar" role="group" aria-label="Select videos">
+    <span class="lbl">Select</span>
+    <button type="button" class="chip" data-select="failed">Failed prints <span class="n">{{ rows|selectattr('status', 'equalto', 'failed')|list|length }}</span></button>
+    <button type="button" class="chip" data-select="repeated" title="Every video for which a newer print of the same model has one too">Older repeats <span class="n">{{ rows|selectattr('repeated')|list|length }}</span></button>
+    <button type="button" class="chip" data-select="doubled" title="The printer's video, where Bambu Monitor made one too">Printer's copy <span class="n">{{ rows|selectattr('doubled')|list|length }}</span></button>
+    <button type="button" class="chip" data-select="all">All</button>
+    <button type="button" class="chip" data-select="none">None</button>
+    <details class="confirm">
+      <summary class="btn small danger">{{ icon('trash') }}<span>Delete selected <span class="num" id="picked"></span></span></summary>
+      <div class="pop"><p>Delete the selected videos? The prints themselves are kept.</p><button class="btn danger solid">Yes, delete</button></div>
+    </details>
+  </div>
+  <ul class="vgrid">
+    {% for r in rows %}
+    <li class="vcard">
+      <label class="vpick"><input type="checkbox" name="file" value="{{ r.file_id }}" data-size="{{ r.size or 0 }}" data-is="{{ 'failed ' if r.status == 'failed' }}{{ 'repeated ' if r.repeated }}{{ 'doubled' if r.doubled }}"><span class="sr">Select {{ r.name }}, {{ "made by Bambu Monitor" if r.kind == 'recording' else "from the printer" }}</span></label>
+      <a href="{{ url_for('show_print', print_id=r.id) }}#timelapse">
+        <span class="vmedia"><img src="{{ thumb_url(r.stored_name) }}" alt="" loading="lazy"></span>
+        <span class="vname">{{ r.name }}</span></a>
+      <span class="vmeta">{{ ui.badge(r.status, "", "flat") }}<span class="num">{{ r.at|day }}</span><span class="num">{{ r.size|filesize }}</span><span>{{ "Made by Bambu Monitor" if r.kind == 'recording' else "From the printer" }}</span>{% if r.printer_name %}<span>{{ r.printer_name }}</span>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</form>
+{% else %}
+<div class="empty">{{ icon('video') }}<h2>No timelapses yet</h2><p>They appear here when a print ends: the printer's own timelapse, and the one Bambu Monitor makes from the camera.</p></div>
+{% endif %}
+{% if missing %}
+<section class="panel vmissing">
+  <h2>Recorded by the printer, but not stored here</h2>
+  <ul class="files">{% for p in missing %}<li><a class="fname" href="{{ url_for('show_print', print_id=p.id) }}#timelapse">{{ icon('video') }}{{ p.name }}</a><span class="num">{{ p.started_at|clock }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ static_v('videos.js') }}"></script>{% endblock %}

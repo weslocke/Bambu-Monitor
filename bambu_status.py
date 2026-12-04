@@ -90,6 +90,26 @@ def _get(state, *path):
     return state
 
 
+def liveview_off(state):
+    """True when the printer says its LAN camera stream is switched off ("LAN Only Liveview" on the
+    printer's screen), False when it offers one, None when it does not say (older models, no report yet)."""
+    url = _get(state, "ipcam", "rtsp_url")
+    if not isinstance(url, str) or not url:
+        return None
+    return url.strip().lower() == "disable"
+
+
+def timelapse_file(state):
+    """Name of the newest timelapse the printer says it has written ("" = none yet), None when it does not say."""
+    path = _get(state, "device", "cam", "timelapse_path")
+    return path.rsplit("/", 1)[-1] if isinstance(path, str) else None
+
+
+def timelapse_on(state):
+    """Whether the printer is recording a timelapse of this print; None when it does not say."""
+    return {"enable": True, "disable": False}.get(_get(state, "ipcam", "timelapse"))
+
+
 def stage_text(code):
     code = as_int(code)
     if code is None:
@@ -259,6 +279,11 @@ def active_tray(state):
         unit, tray, label = None, None, "External spool"
     else:
         unit, tray = (now >> 2, now & 3) if now < 128 else (now, 0)   # AMS HT: own id, one slot
+        # Newer printers give the slot within its AMS there (a P2S: 1 for B2) and both numbers here.
+        active = active_nozzle(state)
+        snow = next((as_int(e.get("snow")) for e in _extruders(state) if as_int(e.get("id")) == active), None)
+        if snow is not None and snow & 0xFF != 0xFF and snow >> 8 < 254:   # 254 and 255: external spool
+            unit, tray = snow >> 8, snow & 0xFF
         slot = {}
         for u in ams_list(state):
             if as_int(u.get("id")) == unit:
@@ -268,7 +293,7 @@ def active_tray(state):
             label += f"{tray + 1}" if unit < 4 else f" slot {tray + 1}"
     color = str(slot.get("tray_color") or "")[:6]
     return {"label": label, "ams_id": unit, "tray_id": tray,
-            "type": slot.get("tray_type") or None, "name": slot.get("tray_sub_brands") or None,
+            "type": slot.get("tray_type") or None, "name": slot.get("tray_sub_brands") or None, "filament": slot.get("tray_info_idx") or None,
             "color": color.upper() if len(color) == 6 else None, "remain": as_int(slot.get("remain"))}
 
 

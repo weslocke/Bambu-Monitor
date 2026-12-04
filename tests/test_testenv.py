@@ -15,7 +15,7 @@ class DataIsolationTest(unittest.TestCase):
     def test_existing_data_survives_a_test_run(self):
         for names in (["discover", "-s", "tests", "-k", "AppTest"], ["tests/test_pages.py", "-k", "test_empty_states"]):
             with tempfile.TemporaryDirectory() as real:
-                db, photo = Path(real, "printvault.db"), Path(real, "uploads", "photo.jpg")
+                db, photo = Path(real, "bambu-monitor.db"), Path(real, "uploads", "photo.jpg")
                 photo.parent.mkdir()
                 with closing(sqlite3.connect(db)) as con, con:   # a valid database: the app would open it
                     con.execute("CREATE TABLE precious (x)")
@@ -25,13 +25,13 @@ class DataIsolationTest(unittest.TestCase):
                                    text=True, env={**os.environ, "DATA_DIR": real})
                 self.assertTrue(db.exists() and db.read_bytes() == before, "database touched")
                 self.assertTrue(photo.exists() and photo.read_bytes() == b"precious", "uploads touched")
-                self.assertEqual(sorted(p.name for p in Path(real).rglob("*")), ["photo.jpg", "printvault.db", "uploads"])
+                self.assertEqual(sorted(p.name for p in Path(real).rglob("*")), ["bambu-monitor.db", "photo.jpg", "uploads"])
                 self.assertEqual(r.returncode, 0, r.stderr[-500:])
 
     def test_hard_stop_outside_the_temporary_folder(self):
         code = ("import sys; sys.path.insert(0, 'tests'); import testenv, app; app.DB_PATH = sys.argv[1]; testenv.reset()")
         with tempfile.TemporaryDirectory() as real:
-            db = Path(real, "printvault.db")
+            db = Path(real, "bambu-monitor.db")
             db.write_bytes(b"precious")
             r = subprocess.run([sys.executable, "-c", code, str(db)], cwd=TESTS.parent, capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0)

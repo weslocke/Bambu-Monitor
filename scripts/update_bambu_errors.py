@@ -38,7 +38,7 @@ MAX_BYTES = 20 * 1024 * 1024
 
 
 def fetch_bytes(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "printvault-update-script",
+    req = urllib.request.Request(url, headers={"User-Agent": "bambu-monitor-update-script",
                                                "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as resp:
         body = resp.read(MAX_BYTES + 1)

@@ -18,6 +18,7 @@ import collections
 import logging
 import os
 import re
+import select
 import socket
 import ssl
 import struct
@@ -28,14 +29,17 @@ import urllib.parse
 
 from bambu_models import RTSPS, TCP6000
 
-log = logging.getLogger("printvault.camera")
+log = logging.getLogger("bambu_monitor.camera")
 
 RTSP_PORT = 322
 JPEG_PORT = 6000
 JPEG_READ_TIMEOUT = 15     # the printer sends a new image every 1–2 s
 FPS = int(os.environ.get("CAMERA_FPS", "5"))
 WIDTH = int(os.environ.get("CAMERA_WIDTH", "1280"))
+FRESH_SECONDS = 3.0        # an image older than this is not 'live' any more
 IDLE_SECONDS = 15          # the stream stays open this long after the last viewer
+START_SECONDS = 10         # ffmpeg is started again when it has no first image by then,
+SILENT_SECONDS = 5         # or nothing more after that
 STALL_SECONDS = 20         # a viewer stream stops without a new frame for this long
 RETRY_SECONDS = 2          # wait after a stream that ended; doubles up to 30 s
 SNAPSHOT_TIMEOUT = 25
@@ -242,6 +246,7 @@ class Camera:
         self.proc = None
         self.stream = None
         self.closed = False
+        self.wanted = False        # a viewer arrived: do not wait any longer before the next attempt
 
     # ---------- for viewers ----------
 
@@ -250,11 +255,13 @@ class Camera:
         with self.cond:
             self.viewers += 1
             self._touch_and_start()
-            last = self.frame_no - 1 if self.frame is not None else self.frame_no
+            fresh = self.frame is not None and time.monotonic() - self.frame_at <= FRESH_SECONDS
+            last = self.frame_no - 1 if fresh else self.frame_no   # never start with an old image
         try:
             while True:
                 with self.cond:
-                    if not self.cond.wait_for(lambda: self.closed or self.frame_no != last, timeout=stall):
+                    if not self.cond.wait_for(lambda: self.closed or (self.frame_no != last and self.frame is not None),
+                                              timeout=stall):
                         return
                     if self.closed:
                         return
@@ -266,7 +273,7 @@ class Camera:
                 self.viewers -= 1
                 self.last_used = time.monotonic()
 
-    def latest(self, max_age=3.0):
+    def latest(self, max_age=FRESH_SECONDS):
         """The latest frame if the stream is running and the frame is fresh, else None."""
         with self.cond:
             if self.frame is not None and time.monotonic() - self.frame_at <= max_age:
@@ -278,7 +285,8 @@ class Camera:
             self.closed = True
             self.cond.notify_all()
             proc, stream = self.proc, self.stream
-        _stop(proc)
+        if proc is not None and proc.poll() is None:
+            proc.terminate()   # the stream thread sees the end and cleans up
         if stream is not None:
             stream.close()
 
@@ -286,6 +294,8 @@ class Camera:
 
     def _touch_and_start(self):   # under self.cond
         self.last_used = time.monotonic()
+        self.wanted = True
+        self.cond.notify_all()
         if self.thread is None:
             self.thread = threading.Thread(target=self._run, daemon=True, name="camera")
             self.thread.start()
@@ -302,6 +312,7 @@ class Camera:
                     self.frame = None
                     self.cond.notify_all()
                     return
+                self.wanted = False
             started = time.monotonic()
             try:
                 self._stream_once()
@@ -309,9 +320,12 @@ class Camera:
                 log.error("camera: unexpected error: %s", redact(repr(e), self.secret))
             if time.monotonic() - started > 30:
                 backoff = RETRY_SECONDS
-            else:
-                time.sleep(backoff)
-                backoff = min(backoff * 2, 30)
+                continue
+            with self.cond:
+                if self.cond.wait_for(lambda: self.wanted or self.closed, timeout=backoff):
+                    backoff = RETRY_SECONDS   # someone is waiting for the image: start over
+                else:
+                    backoff = min(backoff * 2, 30)
 
     def _publish(self, frame):   # under self.cond
         self.frame = frame
@@ -338,23 +352,26 @@ class Camera:
                     errors.append(line)
         threading.Thread(target=read_errors, daemon=True).start()
         parser = FrameParser()
+        stopped = begun = False
         try:
             while True:
-                data = proc.stdout.read1(65536)
+                data = read_output(proc, begun)
                 if not data:
+                    stopped = proc.poll() is None and not errors   # silent: already logged
                     break
+                begun = True
                 frames = parser.feed(data)
                 with self.cond:
                     if frames:
                         self._publish(frames[-1])
                     if self._idle():
+                        stopped = True
                         break
         finally:
             _stop(proc)
-            proc.stdout.close()
             with self.cond:
-                self.proc = None
-        if proc.returncode not in (0, -15, -9) and not self.closed:
+                self.proc = self.frame = None
+        if proc.returncode not in (0, -15, -9) and not stopped and not self.closed:
             last = errors[-1].decode(errors="replace").strip() if errors else f"code {proc.returncode}"
             log.warning("camera: ffmpeg exited: %s", redact(last, self.secret))
 
@@ -377,13 +394,25 @@ class Camera:
         finally:
             stream.close()
             with self.cond:
-                self.stream = None
+                self.stream = self.frame = None
+
+
+def read_output(proc, begun):
+    """The next output of ffmpeg; b"" at the end, and when the camera went silent. A P2S can stop sending to one
+    connection at the moment another one closes, and ffmpeg then waits for ever, whatever its -timeout."""
+    seconds = SILENT_SECONDS if begun else START_SECONDS
+    if not select.select([proc.stdout], [], [], seconds)[0]:
+        log.warning("camera: nothing received for %s seconds; connecting again", seconds)
+        return b""
+    return proc.stdout.read1(65536)   # never leaves anything in Python's buffer, which select() cannot see
 
 
 def _stop(proc):
-    if proc is None or proc.poll() is not None:
-        return
-    proc.terminate()
+    """Ends an ffmpeg and its output pipe. Only for the thread that reads that pipe."""
+    if proc.poll() is None:
+        proc.terminate()
+    if proc.stdout is not None:
+        proc.stdout.close()   # ffmpeg ignores the signal for as long as it is stuck writing to a full pipe
     try:
         proc.wait(5)
     except subprocess.TimeoutExpired:
@@ -401,12 +430,13 @@ class CameraManager:
     def get(self, printer_id, ip, access_code, route=RTSPS):
         key = (route, rtsp_url(ip, access_code))
         with self.lock:
-            cam = self.cameras.get(printer_id)
-            if cam is None or cam.key != key:
-                if cam is not None:
-                    cam.close()
-                cam = self.cameras[printer_id] = Camera(ip, access_code, route=route)
-            return cam
+            old = self.cameras.get(printer_id)
+            if old is not None and old.key == key:
+                return old
+            cam = self.cameras[printer_id] = Camera(ip, access_code, route=route)
+        if old is not None:
+            old.close()
+        return cam
 
     def peek(self, printer_id):
         with self.lock:

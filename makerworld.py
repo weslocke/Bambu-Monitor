@@ -10,7 +10,7 @@ import urllib.request
 import slicer
 import thumbs
 
-log = logging.getLogger("printvault.makerworld")
+log = logging.getLogger("bambu_monitor.makerworld")
 
 API = "https://makerworld.com/api/v1/design-service/design/{}"
 URL = re.compile(r"^https?://(www\.)?makerworld\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?models/(\d{1,20})(?!\d)", re.I)

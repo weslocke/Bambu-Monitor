@@ -20,7 +20,7 @@ SUBDIR = "thumbs"
 TIMEOUT = 120
 _SAFE = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$")
 
-log = logging.getLogger("printvault.thumbs")
+log = logging.getLogger("bambu_monitor.thumbs")
 
 
 SNIFF_BYTES = 12
@@ -52,6 +52,11 @@ def thumb_name(stored_name, size):
 
 def thumb_path(upload_dir, stored_name, size):
     return os.path.join(upload_dir, SUBDIR, thumb_name(stored_name, size))
+
+
+def poster_path(upload_dir, stored_name):
+    """Preview image of a video."""
+    return os.path.join(upload_dir, SUBDIR, f"{stored_name}-poster.jpg")
 
 
 def missing(upload_dir, stored_name):
@@ -87,6 +92,9 @@ def make(upload_dir, stored_name):
             if r.returncode != 0 or not os.path.getsize(tmp):
                 raise RuntimeError(r.stderr.decode("utf-8", "replace").strip()[-300:] or f"exit {r.returncode}")
             os.replace(tmp, dst)
+            if not os.path.isfile(src):   # deleted while we were busy
+                remove(upload_dir, stored_name)
+                return False
         except Exception as e:   # noqa: BLE001 - a thumbnail must never break an upload
             ok = False
             log.warning("thumbnail %s (%d px) failed: %s", stored_name, size, e)
@@ -100,9 +108,9 @@ def make(upload_dir, stored_name):
 def remove(upload_dir, stored_name):
     if not stored_name:
         return
-    for size in SIZES:
+    for path in (*(thumb_path(upload_dir, stored_name, s) for s in SIZES), poster_path(upload_dir, stored_name)):
         try:
-            os.remove(thumb_path(upload_dir, stored_name, size))
+            os.remove(path)
         except OSError:
             pass
 
@@ -124,6 +132,7 @@ class Worker:
         self.upload_dir = upload_dir
         self.q = queue.Queue()
         self._queued = set()
+        self._failed = set()      # photos ffmpeg cannot read: not again until the next start
         self._lock = threading.Lock()
         self._thread = None
 
@@ -131,7 +140,7 @@ class Worker:
         if not is_photo(stored_name):
             return
         with self._lock:
-            if stored_name in self._queued:
+            if stored_name in self._queued or stored_name in self._failed:
                 return
             self._queued.add(stored_name)
             self.q.put(stored_name)   # inside the lock: the thread only stops when the queue is empty
@@ -158,7 +167,9 @@ class Worker:
                         return
                 continue
             try:
-                make(self.upload_dir, name)
+                if not make(self.upload_dir, name):
+                    with self._lock:
+                        self._failed.add(name)
             finally:
                 with self._lock:
                     self._queued.discard(name)

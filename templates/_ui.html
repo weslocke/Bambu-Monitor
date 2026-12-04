@@ -32,6 +32,7 @@
       {% if p.printer_name %}<span class="m pr">{{ icon('printer') }}<span class="sr">Printer: </span>{{ p.printer_name }}</span>{% endif %}
       <span class="m num">{{ icon('clock') }}<span class="sr">Print time: </span>{{ p.print_time_min|duration }}</span>
       {% if p.filament_g %}<span class="m num">{{ icon('weight') }}<span class="sr">Filament: </span>{{ "%g"|format(p.filament_g) }} g</span>{% endif %}
+      {% if p.has_timelapse %}<span class="m" title="Has a timelapse video">{{ icon('video') }}<span class="sr">Has a timelapse video</span></span>{% endif %}
       {{ swatches(p) }}
     </div>
   </div>

@@ -1,4 +1,4 @@
-/* Printvault — last script on every page: form behaviour and the sidebar status. No inline scripts (CSP). */
+/* Bambu Monitor — last script on every page: form behaviour and the sidebar status. No inline scripts (CSP). */
 (function () {
   "use strict";
   document.querySelectorAll("input[data-autosubmit]").forEach(input =>

@@ -1,4 +1,4 @@
-/* Printvault — temperature and stage chart on the print detail page (data in #samples-data). */
+/* Bambu Monitor — temperature and stage chart on the print detail page (data in #samples-data). */
 (function () {
   "use strict";
   if (!document.getElementById("tempchart")) return;

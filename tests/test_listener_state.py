@@ -52,6 +52,16 @@ class Base(unittest.TestCase):
             return [dict(r) for r in db.execute(sql)]
 
 
+class ModelFileTest(Base):
+    def test_asked_for_when_running_and_at_the_first_layer(self):
+        self.t.modeler = mock.Mock()
+        self.job("PREPARE", layer_num=0)
+        self.t.modeler.assert_not_called()
+        for layer in (0, 0, 1, 2):
+            self.job("RUNNING", layer_num=layer)
+        self.assertEqual(self.t.modeler.call_count, 2)
+
+
 class PartialReportsTest(Base):
     def full(self):
         self.send(msg=0, gcode_state="IDLE", task_id="1", subtask_name="Old", nozzle_temper=25.0, bed_temper=22.0,
@@ -183,6 +193,77 @@ class DeletedPrintTest(Base):
         self.assertEqual([(r["name"], r["status"]) for r in self.rows()], [("A", "unknown"), ("B", "printing")])
 
 
+class JobChangeTest(Base):
+    """Every job gets its own record, also when the listener or the printer missed part of it."""
+
+    def names(self):
+        return [(r["name"], r["status"]) for r in self.rows()]
+
+    def restart(self):
+        self.t = ml.PrinterTracker(1, "P1S", app.DB_PATH, clock=self.clock)
+
+    def test_print_entered_by_hand_is_left_alone(self):
+        self.c.post("/print/new", data={"name": "By hand", "status": "printing", "printer_id": "1"})
+        self.job("PREPARE", "5", "Real")
+        self.job("FINISH", "5", "Real")
+        self.assertEqual(self.names(), [("By hand", "printing"), ("Real", "succeeded")])
+        self.restart()
+        self.job("RUNNING", "6", "Next")
+        self.assertEqual(self.names(), [("By hand", "printing"), ("Real", "succeeded"), ("Next", "printing")])
+
+    def test_idle_after_a_restart_closes_the_old_record(self):
+        for task in ("0", "7"):
+            with self.subTest(task):
+                testenv.reset()
+                with ml.connect_db(app.DB_PATH) as db:
+                    db.execute("INSERT INTO printers (id, name) VALUES (1, 'P1S')")
+                self.restart()
+                self.job("RUNNING", task, "A")
+                self.restart()
+                self.job("IDLE", task, "A")
+                self.assertEqual(self.names(), [("A", "unknown")])
+                self.job("PREPARE", "0" if task == "0" else "8", "B")
+                self.assertEqual(self.names(), [("A", "unknown"), ("B", "printing")])
+
+    def test_power_loss_closes_and_recovery_resumes(self):
+        self.job("RUNNING", "7", "A")
+        self.job("IDLE", "7", "A")
+        self.assertEqual(self.names(), [("A", "unknown")])
+        self.assertIsNone(self.t.live()["print_id"])
+        self.job("RUNNING", "7", "A")
+        self.assertEqual(self.names(), [("A", "printing")])
+        self.assertNotIn("End not observed", self.rows()[0]["notes"])
+        self.job("FINISH", "7", "A")
+        self.assertEqual(self.names(), [("A", "succeeded")])
+
+    def test_lan_job_changed_during_an_outage(self):
+        self.job("RUNNING", "0", "A", mc_percent=80)
+        self.send(30, gcode_state="RUNNING", task_id="0", subtask_name="B", mc_percent=90)
+        self.assertEqual(self.names(), [("A", "unknown"), ("B", "printing")])
+        self.send(30, gcode_state="RUNNING", task_id="0", subtask_name="B", mc_percent=10)   # the same file again
+        self.assertEqual(self.names(), [("A", "unknown"), ("B", "unknown"), ("B", "printing")])
+        self.send(30, gcode_state="RUNNING", task_id="0", subtask_name="B", mc_percent=60)   # only an outage
+        self.assertEqual(len(self.rows()), 3)
+
+    def test_previous_plate_is_not_stored(self):
+        self.job("FINISH", "1", "A", plate_idx=3, plate_cnt=5, spd_lvl=4)
+        self.send(gcode_state="PREPARE", msg=1)
+        self.send(task_id="2", subtask_name="B", plate_idx=1, plate_cnt=1, spd_lvl=2, msg=1)
+        self.send(gcode_state="RUNNING", msg=1)
+        p = self.rows()[-1]
+        self.assertEqual((p["plate"], p["plate_count"], p["speed_profile"]), (1, 1, "standard"))
+
+    def test_printer_names_its_timelapse(self):
+        def cam(path):
+            return {"cam": {"timelapse_path": path}}
+        self.job("RUNNING", "1", "A", device=cam("/media/usb0/timelapse/old.mp4"))   # from an earlier print
+        self.assertIsNone(self.rows()[0]["timelapse_file"])
+        self.send(device=cam(""))
+        self.job("FINISH", "1", "A")
+        self.send(device=cam("/media/usb0/timelapse/video_2026-12-03_21-16-20.mp4"))
+        self.assertEqual(self.rows()[0]["timelapse_file"], "video_2026-12-03_21-16-20.mp4")
+
+
 class ErrorHalfwayTest(Base):
     def fail_once(self, method):
         real, calls = getattr(self.t, method), []
@@ -195,7 +276,7 @@ class ErrorHalfwayTest(Base):
         return mock.patch.object(self.t, method, flaky)
 
     def test_start_is_tried_again(self):
-        for method in ("_save_ams", "_find_running"):
+        for method in ("_save_ams", "_close_open"):
             with self.subTest(method), self.fail_once(method):
                 with self.assertRaises(sqlite3.OperationalError):
                     self.job("RUNNING", method, method)
@@ -249,7 +330,7 @@ class SupervisorTest(Base):
         sup = ml.Supervisor(app.DB_PATH)
         ok = mock.MagicMock()
         with mock.patch.object(notify._opener, "open", side_effect=[OSError("down"), ok, ok]) as post:
-            with self.assertLogs("printvault.notify", "WARNING"):
+            with self.assertLogs("bambu_monitor.notify", "WARNING"):
                 sup.tick()
             self.assertIsNone(self.rows("SELECT notified_at FROM maintenance_tasks")[0]["notified_at"])
             sup.tick()

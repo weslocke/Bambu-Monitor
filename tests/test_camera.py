@@ -129,6 +129,38 @@ class LiveStreamTest(unittest.TestCase):
         self.assertIsNone(cam.latest())
         self.assertTrue(next(cam.frames(stall=5)).startswith(camera.SOI))   # and starts again
 
+    def test_silent_camera_is_connected_again(self):
+        with open(os.path.join(self.bindir, "ffmpeg"), "w") as fh:
+            fh.write(FAKE_FFMPEG.format(python=sys.executable).replace("time.sleep(0.05)", "time.sleep(60)"))
+        with mock.patch.object(camera, "SILENT_SECONDS", 0.2), mock.patch.object(camera, "RETRY_SECONDS", 0.1), \
+                self.assertLogs("bambu_monitor.camera", logging.WARNING):
+            cam = camera.Camera("10.0.0.2", CODE)
+            self.addCleanup(cam.close)
+            frames = cam.frames(stall=5)
+            next(frames)
+            next(frames)   # from a second ffmpeg: one gives a single image
+            frames.close()
+
+    def test_old_image_is_not_shown_to_a_new_viewer(self):
+        cam = camera.Camera("10.0.0.2", CODE)
+        with mock.patch.object(cam, "_touch_and_start"):
+            with cam.cond:
+                cam._publish(jpeg(1))
+            self.assertEqual(next(cam.frames(stall=0.05)), jpeg(1))
+            cam.frame_at -= 60
+            self.assertEqual(list(cam.frames(stall=0.05)), [])
+
+    def test_new_viewer_ends_the_wait_between_attempts(self):
+        cam = camera.Camera("10.0.0.2", CODE, idle=0.2)
+        tries = []
+        with mock.patch.object(camera, "RETRY_SECONDS", 30), \
+                mock.patch.object(cam, "_stream_once", side_effect=lambda: tries.append(time.monotonic())):
+            list(cam.frames(stall=0.1))
+            self.assertEqual(len(tries), 1)
+            list(cam.frames(stall=0.1))
+            self.assertEqual(len(tries), 2)
+            cam.close()
+
     def test_manager_replaces_on_new_code(self):
         m = camera.CameraManager()
         c1 = m.get(1, "10.0.0.2", "x")
@@ -174,7 +206,7 @@ class EndSnapshotTest(unittest.TestCase):
         t = self.tracker()
         t.snapshotter = mock.Mock(side_effect=RuntimeError("broken"))
         t.handle(report("RUNNING"))
-        with self.assertLogs("printvault.mqtt", logging.ERROR):
+        with self.assertLogs("bambu_monitor.mqtt", logging.ERROR):
             t.handle(report("FINISH"))
         with ml.connect_db(app.DB_PATH) as db:
             self.assertEqual(db.execute("SELECT status FROM prints").fetchone()[0], "succeeded")
@@ -229,12 +261,23 @@ class EndSnapshotTest(unittest.TestCase):
         self.assertRaises(LookupError, self.save, 999)
         self.assertEqual(set(os.listdir(app.UPLOAD_DIR)), before)
 
+    def test_worker_skips_when_liveview_is_off(self):
+        sup = ml.Supervisor(app.DB_PATH)
+        cfg = sup.configs()[self.printer_id]
+        tracker = mock.MagicMock()
+        tracker.live.return_value = {"liveview_off": True}
+        sup.trackers[self.printer_id] = tracker
+        with mock.patch("camera.grab_snapshot") as grab, self.assertLogs("bambu_monitor.mqtt", logging.WARNING) as logs:
+            sup._snapshot_worker(cfg, 1, "succeeded")
+        grab.assert_not_called()
+        self.assertIn("LAN Only Liveview is off", "\n".join(logs.output))
+
     def test_worker_logs_redacted_and_continues(self):
         sup = ml.Supervisor(app.DB_PATH)
         cfg = sup.configs()[self.printer_id]
         err = camera.CameraError(f"failed: {camera.rtsp_url('10.0.0.2', CODE)}")
         with mock.patch("camera.grab_snapshot", side_effect=err), \
-                self.assertLogs("printvault.mqtt", logging.WARNING) as logs:
+                self.assertLogs("bambu_monitor.mqtt", logging.WARNING) as logs:
             sup._snapshot_worker(cfg, 1, "succeeded")
         out = "\n".join(logs.output)
         self.assertIn("camera image for print 1 failed", out)
@@ -335,9 +378,25 @@ class CameraRoutesTest(unittest.TestCase):
 
     def test_printers_page_links_camera_only_when_configured(self):
         html = self.c.get("/printers").get_data(as_text=True)
-        self.assertIn("/printers/1/camera.mjpg", html)
-        self.assertNotIn("/printers/2/camera.mjpg", html)
+        self.assertIn("/printers/1/camera", html)
+        self.assertNotIn("/printers/2/camera", html)
         self.assertNotIn(CODE, html)
+        page = self.c.get("/printers/1/camera").get_data(as_text=True)
+        self.assertIn("/printers/1/camera.mjpg", page)
+        self.assertNotIn(CODE, page)
+
+    def test_status_says_why_there_is_no_video(self):
+        def status():
+            return self.c.get("/printers/1/camera.json").get_json()
+        with mock.patch.object(app, "liveview_off", return_value=True):
+            self.assertEqual(status(), {"live": False, "text": app.LIVEVIEW_OFF})
+        with mock.patch.object(app, "liveview_off", return_value=False):
+            self.assertIn("No live video", status()["text"])
+            with mock.patch.object(app, "_streams", app.MAX_STREAMS):
+                self.assertEqual(status()["text"], app.TOO_MANY_STREAMS)
+            cam = mock.Mock(latest=lambda age: jpeg(1))
+            with mock.patch.object(app.cameras, "peek", return_value=cam):
+                self.assertEqual(status(), {"live": True, "text": None})
 
 
 if __name__ == "__main__":

@@ -91,14 +91,9 @@ class PagesTest(unittest.TestCase):
             db.execute("INSERT INTO printers (id, name) VALUES (2, 'Second')")
         self.assertTrue(self.c.get("/maintenance").headers["Location"].endswith("/printers"))
 
-    def test_hero_shows_the_two_last_finished(self):
-        html = self.get("/")
-        hero = html[html.index('class="hero"'):html.index('class="sectionhead"')]
-        self.assertIn("Last finished", hero)
-        self.assertIn(">Clip<", hero)
-        self.assertIn(">Benchy<", hero)
-        self.assertNotIn(">Older<", hero)
-        self.assertNotIn('class="hero"', self.get("/?material=PLA"))   # filtered: no hero
+    def test_live_printers_only_on_the_unfiltered_overview(self):
+        self.assertIn('id="live"', self.get("/"))
+        self.assertNotIn('id="live"', self.get("/?material=PLA"))
 
     def test_chips(self):
         html = self.get("/")
@@ -170,24 +165,24 @@ class PagesTest(unittest.TestCase):
         self.assertIn("View source", html)
 
     def test_studio_link_name(self):
-        with app.app.test_request_context("/", base_url="https://printvault.example"):
+        with app.app.test_request_context("/", base_url="https://bambu-monitor.example"):
             links = app.bambu_studio_links({"id": 7, "original_name": "my model (v2).gcode.3mf"})
-            self.assertEqual(links["open"], "bambustudio://open?file=https%3A%2F%2Fprintvault.example%2Fdownload%2F7"
+            self.assertEqual(links["open"], "bambustudio://open?file=https%3A%2F%2Fbambu-monitor.example%2Fdownload%2F7"
                                             "%26name%3Dmy_model_v2.gcode.3mf")
             self.assertTrue(app.bambu_studio_links({"id": 8, "original_name": "日本.3mf"})["open"]
-                            .endswith("%26name%3Dprintvault-8.3mf"))
+                            .endswith("%26name%3Dbambu-monitor-8.3mf"))
 
     def test_proxy_headers(self):
-        headers = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "printvault.example"}
+        headers = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "bambu-monitor.example"}
         # default: headers ignored
         html = self.c.get("/print/1", headers=headers).get_data(as_text=True)
         self.assertIn("bambustudio://open?file=http%3A%2F%2Flocalhost%2Fdownload%2F11", html)
         original = app.app.wsgi_app
         app.app.wsgi_app = app.apply_proxy_fix(original, 1)
         try:
-            with mock.patch.dict(app.app.config, {"ALLOWED_HOSTS": {"printvault.example"}}):
+            with mock.patch.dict(app.app.config, {"ALLOWED_HOSTS": {"bambu-monitor.example"}}):
                 html = self.c.get("/print/1", headers=headers).get_data(as_text=True)
-            self.assertIn("bambustudio://open?file=https%3A%2F%2Fprintvault.example%2Fdownload%2F11", html)
+            self.assertIn("bambustudio://open?file=https%3A%2F%2Fbambu-monitor.example%2Fdownload%2F11", html)
         finally:
             app.app.wsgi_app = original
         self.assertIs(app.apply_proxy_fix(original, 0), original)

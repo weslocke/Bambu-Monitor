@@ -13,10 +13,11 @@ import urllib.parse
 import urllib.request
 from contextlib import closing
 
-log = logging.getLogger("printvault.notify")
+log = logging.getLogger("bambu_monitor.notify")
 
 # kind of notification -> setting that turns it on/off
-KINDS = {"finish": "notify_finish", "failed": "notify_failed", "maintenance": "notify_maintenance"}
+KINDS = {"finish": "notify_finish", "failed": "notify_failed", "maintenance": "notify_maintenance",
+         "paused": "notify_paused", "camera": "notify_camera"}
 TOPIC_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 URL_RE = re.compile(r"^https?://[^\s/?#]+(/[^\s?#]*)?$", re.I)
 
@@ -68,7 +69,7 @@ def post(cfg, title, message, tags=(), priority=None, urlopen=None, timeout=10):
     if priority:
         body["priority"] = int(priority)
     req = urllib.request.Request(cfg["ntfy_url"].rstrip("/"), data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json", "User-Agent": "printvault"})
+                                 headers={"Content-Type": "application/json", "User-Agent": "bambu-monitor"})
     if cfg.get("ntfy_token"):
         req.add_header("Authorization", f"Bearer {cfg['ntfy_token']}")
     try:

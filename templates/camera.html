@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ pr.name }} · Live video</title>
+  <link rel="stylesheet" href="{{ static_v('style.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
+</head>
+<body class="campage" data-stream="{{ url_for('camera_stream', printer_id=pr.id) }}" data-status="{{ url_for('camera_status', printer_id=pr.id) }}">
+  <img alt="Live video of {{ pr.name }}" hidden>
+  <p role="status">Loading live video…</p>
+  <script src="{{ static_v('camera.js') }}"></script>
+</body>
+</html>

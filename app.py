@@ -19,16 +19,21 @@ import bambu_errors
 import bambu_models
 import bambu_status
 import camera
+import housekeeping
 import icons
 import maintenance
 import makerworld
 import notify
+import repeats
 import security
 import slicer
+import stats
 import thumbs
+import timelapse
 import uploads
+import videos
 from bambu_errors import error_code
-from db import DB_PATH, UPLOAD_DIR, connect, init_db, insert, update
+from db import DB_PATH, UPLOAD_DIR, connect, env_number, init_db, insert, update
 
 # Internal values are lowercase snake_case; what the UI shows comes from LABELS.
 # "unknown": the listener did not see the print end. "reprint": deliberately to be printed again.
@@ -58,7 +63,7 @@ class IdConverter(IntegerConverter):
 app.url_map.converters["int"] = IdConverter
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or os.urandom(32)
 security.init_app(app, os.environ.get("ALLOWED_HOSTS"))
-app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("MAX_UPLOAD_MB", "200")) * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = int(env_number("MAX_UPLOAD_MB", 200) * 1024 * 1024)
 
 
 def trusted_proxies(value):
@@ -231,15 +236,21 @@ def save_uploads(print_id, files):
 
 # Automatic thumbnails (from the slicer or MakerWorld); everything else is a real photo.
 THUMB_SQL = "(f.original_name LIKE 'thumbnail-plate-%' OR f.original_name LIKE 'makerworld-cover.%')"
-# Cover photo: the chosen photo, else the first real photo, else a slicer/MakerWorld thumbnail.
+# Cover photo: the chosen photo, else the first real photo, else a slicer/MakerWorld thumbnail, else the
+# last moment of a video.
 COVER_SQL = f"""COALESCE(
     (SELECT f.stored_name FROM files f WHERE f.id = p.cover_file_id AND f.print_id = p.id AND f.kind = 'photo'),
     (SELECT f.stored_name FROM files f WHERE f.print_id = p.id AND f.kind = 'photo'
        ORDER BY {THUMB_SQL}, f.id
-       LIMIT 1))"""
+       LIMIT 1),
+    (SELECT f.stored_name FROM files f WHERE f.print_id = p.id AND f.kind IN {videos.KINDS_SQL}
+       ORDER BY f.id DESC LIMIT 1))"""
 # Whether the printer (alias pr) has a camera; same rules as bambu_models.printer_camera
 HAS_CAMERA_SQL = """(COALESCE(pr.ip, '') != '' AND COALESCE(pr.access_code, '') != ''
     AND NOT (COALESCE(pr.bambu_model, '') = 'other' AND COALESCE(pr.camera_type, '') NOT IN ('rtsps', 'tcp6000')))"""
+
+# Whether a print has a timelapse video (from the printer or made by Bambu Monitor)
+VIDEO_SQL = f"EXISTS (SELECT 1 FROM files f WHERE f.print_id = p.id AND f.kind IN {videos.KINDS_SQL})"
 
 # Colours of the AMS slots a print used (comma-separated, may be NULL)
 AMS_COLORS_SQL = "(SELECT GROUP_CONCAT(a.tray_color) FROM print_ams a WHERE a.print_id = p.id) AS ams_colors"
@@ -311,6 +322,12 @@ def day(iso):
         return format_day(date.fromisoformat(str(iso)[:10]))
     except (TypeError, ValueError):
         return iso or "–"
+
+
+@app.template_filter("month")
+def month(text):
+    """'2026-11' → 'Nov 2026'."""
+    return day(f"{text}-01").split(" ", 1)[-1]
 
 
 @app.template_filter("filesize")
@@ -411,8 +428,9 @@ def index():
     printer = num(request.args.get("printer"), int)
     fail = request.args.get("fail", "")
     nozzle = num(request.args.get("nozzle"))
+    video = "1" if request.args.get("video") else ""
     sql = f"""SELECT p.*, pr.name AS printer_name, {COVER_SQL} AS cover, {OWN_COVER_SQL} AS own_cover,
-                    {HAS_CAMERA_SQL} AS has_camera, {AMS_COLORS_SQL}
+                    {HAS_CAMERA_SQL} AS has_camera, {AMS_COLORS_SQL}, {VIDEO_SQL} AS has_timelapse
              FROM prints p LEFT JOIN printers pr ON pr.id = p.printer_id WHERE 1=1"""
     args = []
     if printer:
@@ -434,10 +452,12 @@ def index():
     if nozzle:
         sql += " AND ABS(p.nozzle - ?) < 0.001"
         args.append(nozzle)
+    if video:
+        sql += f" AND {VIDEO_SQL}"
     sql += " ORDER BY COALESCE(p.printed_on, p.created_at) DESC, p.id DESC"
     db = get_db()
     prints = db.execute(sql, args).fetchall()
-    stats = db.execute(
+    totals = db.execute(
         """SELECT COUNT(*) AS n,
                   COALESCE(SUM(filament_g), 0) AS grams,
                   COALESCE(SUM(print_time_min), 0) AS minutes
@@ -450,17 +470,12 @@ def index():
                          .fetchall()),
         "fail": dict(db.execute("SELECT fail_reason, COUNT(*) FROM prints WHERE status = 'failed' "
                                 "AND COALESCE(fail_reason, '') != '' GROUP BY fail_reason").fetchall()),
+        "video": db.execute(f"SELECT COUNT(*) FROM prints p WHERE {VIDEO_SQL}").fetchone()[0],
     }
-    filtered = bool(q or material or status or printer or fail or nozzle)
-    # The two most recently finished prints, next to the live status (only on the unfiltered overview)
-    finished = [] if filtered else db.execute(
-        f"""SELECT p.*, pr.name AS printer_name, {COVER_SQL} AS cover, {AMS_COLORS_SQL}
-            FROM prints p LEFT JOIN printers pr ON pr.id = p.printer_id
-            WHERE p.status IN ('succeeded', 'failed')
-            ORDER BY COALESCE(p.finished_at, p.printed_on, p.created_at) DESC, p.id DESC LIMIT 2""").fetchall()
-    return render_template("index.html", prints=prints, stats=stats, q=q, material=material, status=status,
-                           printer=printer, fail=fail, nozzle=nozzle, nozzles=nozzles, counts=counts,
-                           filtered=filtered, finished=finished)
+    filtered = bool(q or material or status or printer or fail or nozzle or video)
+    return render_template("index.html", prints=prints, stats=totals, q=q, material=material, status=status,
+                           printer=printer, fail=fail, nozzle=nozzle, video=video, nozzles=nozzles, counts=counts,
+                           filtered=filtered)
 
 
 @app.route("/print/new", methods=["GET", "POST"])
@@ -556,12 +571,101 @@ def show_print(print_id):
     threemf = [f for f in models if uploads.ext_of(f["stored_name"]) == "3mf"]
     return render_template("detail.html", p=p, printer=printer, cover=cover, ams=ams, samples=samples,
                            photos=[f for f in files if f["kind"] == "photo"], models=models,
-                           studio=bambu_studio_links(threemf[-1]) if threemf else None,
+                           timelapses=[f for f in files if f["kind"] in videos.KINDS],
+                           timelapse_info=timelapse_info(db, p, printer), others=other_prints(db, p), move_to=move_targets(db, p),
+                           studio=bambu_studio_links(threemf[-1]) if threemf else None, view=layer_view(db, print_id),
                            makerworld_url=p["source_url"] if makerworld.URL.match(p["source_url"] or "") else None)
 
 
+def layer_view(db, print_id):
+    """The newest sliced file of a print, for the 3D view: {'url', 'size', 'file'}, or None."""
+    for f in db.execute("SELECT stored_name, size FROM files WHERE print_id = ? AND kind = 'model' ORDER BY id DESC", (print_id,)):
+        if slicer.is_sliced(os.path.join(UPLOAD_DIR, f["stored_name"])):
+            return {"url": url_for("uploaded", stored_name=f["stored_name"]), "size": f["size"], "file": f["stored_name"]}
+    return None
+
+
+def other_prints(db, p):
+    """Other prints of this model, each with whether it has details or model files that this one lacks."""
+    cols = f"""o.*, (SELECT name FROM printers WHERE id = o.printer_id) AS printer_name,
+               {VIDEO_SQL.replace("p.id", "o.id")} AS has_timelapse,
+               EXISTS (SELECT 1 FROM files f WHERE f.print_id = o.id AND f.kind = 'model' AND NOT EXISTS
+                       (SELECT 1 FROM files h WHERE h.print_id = {int(p["id"])} AND h.original_name = f.original_name)) AS has_more"""
+    return [dict(o, useful=bool(o["has_more"] or any(p[c] in (None, "") and o[c] not in (None, "")
+                                                     for c in repeats.fields(p, o, asked=True))))
+            for o in repeats.others(db, p, cols)]
+
+
+@app.route("/print/<int:print_id>/copy", methods=["POST"])
+def copy_details(print_id):
+    """Takes over the details and model files of another print of the same model."""
+    db = get_db()
+    db.execute("BEGIN IMMEDIATE")
+    p = get_print(print_id)
+    source = next((o for o in repeats.others(db, p) if o["id"] == num(request.form.get("from"), int)), None)
+    if source is None:
+        abort(404)
+    filled = repeats.carry_over(db, print_id, [source])
+    copied = repeats.copy_files(db, print_id, source["id"])
+    try:
+        db.commit()
+    except Exception:
+        for stored in copied:
+            uploads.remove(stored)
+        raise
+    for stored in copied:
+        uploads.THUMBS.add(stored)
+    done = ([f"{len(filled)} detail" + ("s" if len(filled) != 1 else "")] if filled else []) \
+        + ([f"{len(copied)} file" + ("s" if len(copied) != 1 else "")] if copied else [])
+    flash(f"Copied {' and '.join(done)}." if done else "There was nothing to copy that is not already here.", "ok")
+    return redirect(url_for("show_print", print_id=print_id))
+
+
+def move_targets(db, p):
+    """Prints that a video of this print may really belong to: those nearest in time."""
+    at = "COALESCE({0}.started_at, {0}.printed_on, {0}.created_at)"
+    return db.execute(
+        f"SELECT o.id, o.name, o.printed_on, o.started_at FROM prints o, prints p WHERE p.id = ? AND o.id != p.id "
+        f"ORDER BY ABS(julianday({at.format('o')}) - julianday({at.format('p')})), o.id DESC LIMIT 20",
+        (p["id"],)).fetchall()
+
+
+def timelapse_info(db, p, printer):
+    """What the print page says about the printer's own timelapse when there is none: whether one can still
+    come, whether it was deleted here, and how the listener's last look on the printer went."""
+    fetchable = bool(printer and printer["mqtt_enabled"] and printer["ip"] and printer["access_code"]
+                     and p["status"] in ("succeeded", "failed") and p["started_at"] and p["finished_at"])
+    had = db.execute("SELECT 1 FROM timelapses WHERE print_id = ?", (p["id"],)).fetchone() is not None
+    return {"enabled": timelapse.enabled(notify.load_settings(db)), "fetchable": fetchable and not had, "had": had,
+            "printing": p["status"] == "printing", "recorded": p["timelapse_on"],
+            "recording": bool(printer and printer["record_timelapse"] and bambu_models.printer_camera(printer)),
+            "status": timelapse.load_status(db, printer["id"]) if printer and fetchable else None}
+
+
+@app.route("/print/<int:print_id>/timelapse", methods=["POST"])
+def fetch_timelapse(print_id):
+    """Asks the listener to look on the printer for this print's timelapse now."""
+    p = get_print(print_id)
+    back = redirect(url_for("show_print", print_id=print_id) + "#timelapse")
+    if not p["printer_id"]:
+        abort(404)
+    query = urllib.parse.urlencode({"printer": p["printer_id"], "print": print_id})
+    req = urllib.request.Request(f"{urllib.parse.urljoin(LIVE_URL, 'timelapse')}?{query}", data=b"", method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            planned = json.loads(resp.read(4096)).get("planned")
+    except Exception:
+        flash("The listener is not running, so nothing can be fetched from the printer right now.", "warn")
+        return back
+    if planned:
+        flash("Looking on the printer for the timelapse. That takes a minute or so; reload this page to see it.", "ok")
+    else:
+        flash("This printer has no live connection, so its storage cannot be read.", "warn")
+    return back
+
+
 def bambu_studio_links(f):
-    """Links that open a 3MF file in Bambu Studio, which then downloads it from Printvault itself.
+    """Links that open a 3MF file in Bambu Studio, which then downloads it from Bambu Monitor itself.
 
     The schemes come from Bambu Studio's own source (src/slic3r/GUI/GUI_App.cpp):
       - Windows/Linux: bambustudio://open?file=<url>   (GUI_App::post_init, extract_model_download_url_from_open)
@@ -573,7 +677,7 @@ def bambu_studio_links(f):
     """
     name = secure_filename(f["original_name"] or "")
     if not name.lower().endswith(".3mf"):
-        name = f"printvault-{f['id']}.3mf"
+        name = f"bambu-monitor-{f['id']}.3mf"
     target = urllib.parse.quote(f"{url_for('download', file_id=f['id'], _external=True)}&name={name}", safe="")
     return {"file": f, "download": url_for("download", file_id=f["id"]),
             "open": f"bambustudio://open?file={target}", "mac": f"bambustudioopen://{target}"}
@@ -587,10 +691,12 @@ def edit_print(print_id):
         if not data["name"]:
             flash("Give the print a name.", "warn")
             return render_template("form.html", p={**data, "id": print_id}, base=request.form.get("base"))
-        keep_changes(data, request.form.get("base"), p)
         drop_unknown_printer(data)
         db = get_db()
-        mw_msg = enrich_from_makerworld(db, print_id, p, data)
+        mw_msg = enrich_from_makerworld(db, print_id, p, data)   # can take a while: the print may end meanwhile
+        if not db.in_transaction:
+            db.execute("BEGIN IMMEDIATE")
+        keep_changes(data, request.form.get("base"), get_print(print_id))
         update(db, "prints", print_id, data)
         db.commit()
         save_uploads(print_id, request.files.getlist("files"))
@@ -605,6 +711,7 @@ def edit_print(print_id):
 def delete_print(print_id):
     get_print(print_id)
     db = get_db()
+    db.execute("BEGIN IMMEDIATE")   # so that the listener cannot attach a file between these two
     files = db.execute("SELECT stored_name FROM files WHERE print_id = ?", (print_id,)).fetchall()
     db.execute("DELETE FROM prints WHERE id = ?", (print_id,))
     db.commit()
@@ -627,6 +734,43 @@ def add_photos(print_id):
     return redirect(url_for("show_print", print_id=print_id) + "#photos")
 
 
+@app.route("/print/<int:print_id>/videos", methods=["POST"])
+def add_video(print_id):
+    get_print(print_id)
+    chosen = [f for f in request.files.getlist("video") if f and f.filename]
+    good = [f for f in chosen if uploads.ext_of(f.filename) in uploads.VIDEO_EXT]
+    if len(good) < len(chosen):
+        flash("Only videos (mp4, mov, avi, mkv) can go here; other files were skipped.", "warn")
+    if good:
+        skipped = uploads.save(get_db(), print_id, good)
+        if skipped:
+            flash("Skipped (not a real video): " + ", ".join(skipped), "warn")
+        if len(skipped) < len(good):
+            flash("Video added.", "ok")
+    return redirect(url_for("show_print", print_id=print_id) + "#timelapse")
+
+
+@app.route("/file/<int:file_id>/move", methods=["POST"])
+def move_video(file_id):
+    """Moves a video to another print, for when it was attached to the wrong one."""
+    target = num(request.form.get("print_id"), int)
+    db = get_db()
+    db.execute("BEGIN IMMEDIATE")
+    f = db.execute(f"SELECT * FROM files WHERE id = ? AND kind IN {videos.KINDS_SQL}", (file_id,)).fetchone()
+    to = db.execute("SELECT id, name FROM prints WHERE id = ?", (target,)).fetchone() if target else None
+    if f is None or to is None:
+        abort(404)
+    db.execute("UPDATE files SET print_id = ? WHERE id = ?", (to["id"], file_id))
+    if f["kind"] == videos.TIMELAPSE:   # so that the listener knows which print still misses its video
+        stem = f["original_name"].rsplit(".", 1)[0]
+        for t in db.execute("SELECT id, remote_name FROM timelapses WHERE print_id = ?", (f["print_id"],)).fetchall():
+            if t["remote_name"].rsplit(".", 1)[0] == stem:
+                db.execute("UPDATE timelapses SET print_id = ? WHERE id = ?", (to["id"], t["id"]))
+    db.commit()
+    flash(f"Video moved to “{to['name']}”.", "ok")
+    return redirect(url_for("show_print", print_id=to["id"]) + "#timelapse")
+
+
 @app.route("/file/<int:file_id>/cover", methods=["POST"])
 def set_cover(file_id):
     db = get_db()
@@ -641,12 +785,16 @@ def set_cover(file_id):
 @app.route("/file/<int:file_id>/delete", methods=["POST"])
 def delete_file(file_id):
     db = get_db()
+    db.execute("BEGIN IMMEDIATE")   # the listener may be replacing the file by a converted one
     f = db.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
     if f is None:
         abort(404)
     db.execute("DELETE FROM files WHERE id = ?", (file_id,))
     db.commit()
     uploads.remove(f["stored_name"])
+    if f["kind"] in videos.KINDS:
+        flash("Timelapse video deleted. The print itself is kept.", "ok")
+        return redirect(url_for("show_print", print_id=f["print_id"]) + "#timelapse")
     return redirect(url_for("show_print", print_id=f["print_id"]))
 
 
@@ -657,13 +805,18 @@ def uploaded(stored_name):
 
 @app.route("/thumb/<int:size>/<stored_name>")
 def thumb(size, stored_name):
-    """WebP thumbnail of a photo; the original while the thumbnail does not exist (yet)."""
+    """WebP thumbnail of a photo; the original while the thumbnail does not exist (yet). Of a video: its
+    last moment."""
+    if size in thumbs.SIZES and uploads.ext_of(stored_name) in uploads.VIDEO_EXT:
+        return send_from_directory(os.path.join(UPLOAD_DIR, thumbs.SUBDIR),
+                                   os.path.basename(thumbs.poster_path(UPLOAD_DIR, stored_name)), max_age=30 * 86400)
     if size not in thumbs.SIZES or not thumbs.is_photo(stored_name):
         abort(404)
-    if os.path.exists(thumbs.thumb_path(UPLOAD_DIR, stored_name, size)):
+    original = os.path.isfile(os.path.join(UPLOAD_DIR, stored_name))
+    if original and os.path.exists(thumbs.thumb_path(UPLOAD_DIR, stored_name, size)):
         return send_from_directory(os.path.join(UPLOAD_DIR, thumbs.SUBDIR), thumbs.thumb_name(stored_name, size),
                                    mimetype="image/webp", max_age=30 * 86400)
-    if not os.path.isfile(os.path.join(UPLOAD_DIR, stored_name)):
+    if not original:
         abort(404)
     uploads.THUMBS.add(stored_name)
     resp = send_from_directory(UPLOAD_DIR, stored_name)
@@ -732,6 +885,7 @@ def printer_from_form(form):
         # left empty = keep the current access code (it is never put back into the form)
         "access_code": form.get("access_code", "").strip(),
         "mqtt_enabled": 1 if form.get("mqtt_enabled") else 0,
+        "record_timelapse": 1 if form.get("record_timelapse") else 0,
     }
 
 
@@ -783,7 +937,7 @@ def new_printer():
         db.commit()
         flash("Printer added.", "ok")
         return redirect(url_for("printers"))
-    return render_template("printer_form.html", pr={})
+    return render_template("printer_form.html", pr={"record_timelapse": 1})
 
 
 @app.route("/printers/<int:printer_id>/edit", methods=["GET", "POST"])
@@ -829,6 +983,24 @@ def delete_printer(printer_id):
     return redirect(url_for("printers"))
 
 
+@app.route("/printers/<int:printer_id>/check", methods=["POST"])
+def check_printer(printer_id):
+    """Has the listener try its connections with a printer; every result is one message."""
+    get_printer(printer_id)
+    req = urllib.request.Request(f"{urllib.parse.urljoin(LIVE_URL, 'check')}?printer={printer_id}", data=b"", method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=40) as resp:
+            checks = json.loads(resp.read(65536)).get("checks")
+    except Exception:
+        flash("The listener is not running, so the connection cannot be checked.", "warn")
+        return redirect(url_for("printers"))
+    if checks is None:
+        flash("This printer has no live connection. Switch it on under Edit.", "warn")
+    for c in checks or []:
+        flash(c["text"], "ok" if c["ok"] else "warn")
+    return redirect(url_for("printers"))
+
+
 # ---------- Camera ----------
 
 cameras = camera.CameraManager()
@@ -839,6 +1011,8 @@ SNAPSHOT_CACHE_SECONDS = 20
 SNAPSHOT_FAILED = "The camera image could not be fetched. The reason is in the log."
 # Each live stream keeps one of gunicorn's 8 threads (see Dockerfile) busy; leave some for the pages.
 MAX_STREAMS = 4
+TOO_MANY_STREAMS = "Too many live videos are open; close one and try again."
+CAMERA_LIVE_SECONDS = 15
 _streams = 0
 _streams_lock = threading.Lock()
 _snapshots = {}                   # printer_id -> (rtsp url, time, jpeg; None = failed)
@@ -847,14 +1021,19 @@ _snapshot_locks_guard = threading.Lock()
 
 
 def cached_snapshot(printer_id, ip, access_code, route=bambu_models.RTSPS):
-    """JPEG from the printer: a fresh frame from a running live stream, else from the cache or fetched anew.
-    None when there is no image (the reason is logged, once per attempt)."""
+    """JPEG from the printer: a fresh frame from a running live stream or of the timelapse in the making, else from
+    the cache or fetched anew. None when there is no image (the reason is logged, once per attempt)."""
     url = (route, camera.rtsp_url(ip, access_code))
     cam = cameras.peek(printer_id)
     if cam is not None and cam.key == url:
         jpeg = cam.latest()
         if jpeg is not None:
             return jpeg
+    try:   # no connection of our own when the listener has one: printers allow few
+        with urllib.request.urlopen(urllib.parse.urljoin(LIVE_URL, f"picture/{printer_id}"), timeout=2) as resp:
+            return resp.read()
+    except OSError:
+        pass
     with _snapshot_locks_guard:
         lock = _snapshot_locks.setdefault(printer_id, threading.Lock())
     with lock:   # concurrent requests wait for a single fetch
@@ -867,6 +1046,23 @@ def cached_snapshot(printer_id, ip, access_code, route=bambu_models.RTSPS):
                 result = None
             hit = _snapshots[printer_id] = (url, time.monotonic(), result)
     return hit[2]
+
+
+LIVEVIEW_OFF = ("LAN Only Liveview is off on the printer. Turn it on at the printer's screen "
+                "(the printer forgets it after a restart).")
+
+
+def liveview_off(printer_id, route):
+    """Whether the printer reports its RTSPS stream as switched off, per the listener. False when unknown."""
+    if route != bambu_models.RTSPS:
+        return False
+    try:
+        with urllib.request.urlopen(LIVE_URL, timeout=2) as resp:
+            printers = json.loads(resp.read(1024 * 1024)).get("printers") or []
+    except Exception:
+        return False
+    return any(isinstance(p, dict) and p.get("printer_id") == printer_id and p.get("liveview_off") is True
+               for p in printers)
 
 
 def camera_printer(printer_id):
@@ -882,9 +1078,11 @@ def camera_printer(printer_id):
 def camera_stream(printer_id):
     global _streams
     pr, route = camera_printer(printer_id)
+    if liveview_off(printer_id, route):
+        return Response(LIVEVIEW_OFF, status=503, mimetype="text/plain", headers={"Cache-Control": "no-store"})
     with _streams_lock:
         if _streams >= MAX_STREAMS:
-            return Response("Too many live videos are open; close one and try again.", status=503, mimetype="text/plain",
+            return Response(TOO_MANY_STREAMS, status=503, mimetype="text/plain",
                             headers={"Cache-Control": "no-store"})
         _streams += 1
     cam = cameras.get(printer_id, pr["ip"], pr["access_code"], route)
@@ -907,6 +1105,30 @@ def camera_stream(printer_id):
                     headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
     resp.call_on_close(release)   # also when the stream was never read (HEAD request, client gone)
     return resp
+
+
+@app.route("/printers/<int:printer_id>/camera")
+def camera_page(printer_id):
+    """The live video on its own page; it stops the stream when nobody is looking at the tab."""
+    pr, _route = camera_printer(printer_id)
+    return render_template("camera.html", pr=pr)
+
+
+@app.route("/printers/<int:printer_id>/camera.json")
+def camera_status(printer_id):
+    """Whether images are coming in, and if not, why: an <img> cannot show the text of an error."""
+    _pr, route = camera_printer(printer_id)
+    cam = cameras.peek(printer_id)
+    live = cam is not None and cam.latest(CAMERA_LIVE_SECONDS) is not None
+    text = None
+    if not live:
+        if liveview_off(printer_id, route):
+            text = LIVEVIEW_OFF
+        elif _streams >= MAX_STREAMS:
+            text = TOO_MANY_STREAMS
+        else:
+            text = "No live video from the printer right now."
+    return jsonify({"live": live, "text": text}), 200, {"Cache-Control": "no-store"}
 
 
 @app.route("/printers/<int:printer_id>/snapshot.jpg")
@@ -1036,7 +1258,56 @@ def delete_maintenance(task_id):
     return redirect(url_for("printer_maintenance", printer_id=t["printer_id"]))
 
 
-# ---------- Settings (ntfy) ----------
+# ---------- All timelapses ----------
+
+@app.route("/videos")
+def all_videos():
+    db = get_db()
+    rows = db.execute(
+        f"""SELECT f.id AS file_id, f.kind, f.stored_name, f.size, p.id AS id, p.name, p.status, p.fail_reason,
+                   COALESCE(p.started_at, p.printed_on, p.created_at) AS at, pr.name AS printer_name,
+                   EXISTS (SELECT 1 FROM prints n JOIN files nf ON nf.print_id = n.id AND nf.kind = f.kind
+                           WHERE n.name = p.name AND n.plate IS p.plate AND n.status = 'succeeded'
+                             AND (COALESCE(n.started_at, n.printed_on, n.created_at), n.id)
+                               > (COALESCE(p.started_at, p.printed_on, p.created_at), p.id)) AS repeated,
+                   f.kind = '{videos.TIMELAPSE}' AND EXISTS (SELECT 1 FROM files o WHERE o.print_id = p.id
+                           AND o.kind = '{videos.RECORDING}') AS doubled
+            FROM files f JOIN prints p ON p.id = f.print_id LEFT JOIN printers pr ON pr.id = p.printer_id
+            WHERE f.kind IN {videos.KINDS_SQL} ORDER BY at DESC, p.id DESC, f.kind""").fetchall()
+    missing = db.execute(
+        f"""SELECT p.id, p.name, p.started_at FROM prints p WHERE p.timelapse_on = 1 AND p.status IN ('succeeded', 'failed')
+              AND NOT EXISTS (SELECT 1 FROM files f WHERE f.print_id = p.id AND f.kind = '{videos.TIMELAPSE}')
+              AND NOT EXISTS (SELECT 1 FROM timelapses t WHERE t.print_id = p.id) ORDER BY p.id DESC LIMIT 20""").fetchall()
+    return render_template("videos.html", rows=rows, total=sum(r["size"] or 0 for r in rows), missing=missing)
+
+
+@app.route("/videos/delete", methods=["POST"])
+def delete_videos():
+    ids = {i for i in (num(v, int) for v in request.form.getlist("file")) if i}
+    db = get_db()
+    db.execute("BEGIN IMMEDIATE")
+    gone = [f for f in db.execute(f"SELECT id, stored_name, size FROM files WHERE kind IN {videos.KINDS_SQL}").fetchall()
+            if f["id"] in ids]
+    db.executemany("DELETE FROM files WHERE id = ?", [(f["id"],) for f in gone])
+    db.commit()
+    for f in gone:
+        uploads.remove(f["stored_name"])
+    if gone:
+        flash(f"{len(gone)} video{'s' if len(gone) != 1 else ''} deleted ({filesize(sum(f['size'] or 0 for f in gone))}). "
+              "The prints are kept.", "ok")
+    else:
+        flash("No videos were selected.", "warn")
+    return redirect(url_for("all_videos"))
+
+
+# ---------- Statistics ----------
+
+@app.route("/stats")
+def statistics():
+    return render_template("stats.html", s=stats.load(get_db(), date.today()))
+
+
+# ---------- Settings ----------
 
 @app.route("/settings", methods=["GET", "POST"])
 def settings():
@@ -1064,8 +1335,9 @@ def settings():
             values["ntfy_token"] = ""   # never send the stored token to another server
             problems.append("The ntfy server changed, so the access token was cleared. Enter it again if the new "
                             "server needs one.")
-        for key in notify.KINDS.values():
+        for key in (*notify.KINDS.values(), timelapse.ENABLED, timelapse.DELETE_REMOTE, timelapse.MODELS):
             values[key] = "1" if f.get(key) else "0"
+        values[videos.FAILED_DAYS] = str(videos.failed_days({videos.FAILED_DAYS: f.get(videos.FAILED_DAYS)}))
         notify.save_settings(db, values)
         db.commit()
         for p in problems:
@@ -1075,14 +1347,36 @@ def settings():
         return redirect(url_for("settings"))
     public = {k: v for k, v in cfg.items() if k != "ntfy_token"}
     public["has_token"] = bool(cfg.get("ntfy_token"))
-    return render_template("settings.html", cfg=public)
+    public[timelapse.ENABLED] = "1" if timelapse.enabled(cfg) else "0"
+    public[timelapse.MODELS] = "1" if timelapse.models_enabled(cfg) else "0"
+    left = housekeeping.leftovers(db)
+    return render_template("settings.html", cfg=public, failed_days=videos.failed_days(cfg),
+                           failed_choices=videos.FAILED_CHOICES, usage=housekeeping.usage(db),
+                           left=(len(left), sum(size for _path, size in left)), backups=housekeeping.backups())
+
+
+@app.route("/settings/leftovers", methods=["POST"])
+def settings_leftovers():
+    n, size = housekeeping.remove_leftovers(get_db())
+    flash(f"{n} leftover file{'s' if n != 1 else ''} removed ({filesize(size)})." if n else "There was nothing to clean up.", "ok")
+    return redirect(url_for("settings") + "#storage")
+
+
+@app.route("/settings/backup", methods=["POST"])
+def settings_backup():
+    try:
+        flash(f"Database saved as data/backups/{housekeeping.backup()}.", "ok")
+    except (OSError, sqlite3.Error) as e:
+        app.logger.error("backup failed: %s", e)
+        flash(f"The backup failed: {e}", "warn")
+    return redirect(url_for("settings") + "#storage")
 
 
 @app.route("/settings/test", methods=["POST"])
 def settings_test():
     cfg = notify.load_settings(get_db())
     try:
-        notify.post(cfg, "Printvault: test notification", "Notifications are arriving.", tags=["tada"])
+        notify.post(cfg, "Bambu Monitor: test notification", "Notifications are arriving.", tags=["tada"])
         flash("Test notification sent.", "ok")
     except notify.NotifyError as e:
         flash(str(e), "warn")
@@ -1109,15 +1403,22 @@ def api_live():
         if p.get("ams"):
             p["ams_history"] = ams_history(p.get("printer_id"))
         # image next to the status card: the print's cover (and whether it is an own photo), else the printer photo
-        p["cover"] = p["own_cover"] = None
+        p["cover"] = p["own_cover"] = p["view"] = None
         if p.get("print_id"):
+            p["view"] = layer_view(db, p["print_id"])
+            tray = p.get("tray")
+            if p["view"] and tray and not tray.get("name"):   # not a Bambu spool: only the sliced file has its name
+                tray["name"] = slicer.filament_names(os.path.join(UPLOAD_DIR, p["view"]["file"])).get(tray.get("filament"))
             row = db.execute(f"SELECT {COVER_SQL} AS cover, {OWN_COVER_SQL} AS own FROM prints p WHERE p.id = ?",
                              (p["print_id"],)).fetchone()
             if row and row["cover"]:
                 p["cover"], p["own_cover"] = thumb_url(row["cover"], 1600), bool(row["own"])
         pr = db.execute("SELECT * FROM printers WHERE id = ?", (p.get("printer_id"),)).fetchone()
         p["printer_photo"] = thumb_url(pr["photo"], 1600) if pr and pr["photo"] else None
-        p["camera"] = bool(pr and bambu_models.printer_camera(pr))
+        route = bambu_models.printer_camera(pr) if pr else None
+        p["camera"] = bool(route)
+        # the printer itself reports the RTSPS stream as switched off (LAN Only Liveview)
+        p["camera_off"] = route == bambu_models.RTSPS and p.pop("liveview_off", None) is True
         p["model"] = pr["bambu_model"] if pr else None
     return jsonify(data)
 

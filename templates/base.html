@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121316">
-  <title>{% block title %}Printvault{% endblock %}</title>
+  <title>{% block title %}Bambu Monitor{% endblock %}</title>
   <link rel="preload" href="{{ url_for('static', filename='fonts/inter-400.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ static_v('style.css') }}">
   <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
@@ -16,6 +16,8 @@
 {% set nav = [
   ('index', 'grid', 'Prints', ep in ('index', 'show_print', 'new_print', 'edit_print')),
   ('printers', 'printer', 'Printers', ep in ('printers', 'new_printer', 'edit_printer')),
+  ('all_videos', 'video', 'Timelapses', ep == 'all_videos'),
+  ('statistics', 'layers', 'Statistics', ep == 'statistics'),
   ('maintenance_overview', 'wrench', 'Maintenance', 'maintenance' in ep),
   ('settings', 'gear', 'Settings', ep.startswith('settings')),
 ] %}
@@ -25,7 +27,7 @@
 {%- endmacro %}
 <div class="shell">
   <aside class="side" aria-label="Sidebar">
-    <a class="brand" href="{{ url_for('index') }}">{{ icon('logo', 'logo') }}<span>Printvault</span></a>
+    <a class="brand" href="{{ url_for('index') }}">{{ icon('logo', 'logo') }}<span>Bambu Monitor</span></a>
     <a class="btn primary newbtn" href="{{ url_for('new_print') }}">{{ icon('plus') }}<span>New print</span></a>
     <nav class="navlist" aria-label="Main">{% for item in nav %}{{ navlink(item) }}{% endfor %}</nav>
     <a class="side-foot" id="sidestatus" href="{{ url_for('index') }}" hidden><span class="dot-live" aria-hidden="true"></span><span class="txt"></span></a>
@@ -52,7 +54,7 @@
 <nav class="bottomnav" aria-label="Main">
   {{ navlink(nav[0]) }}{{ navlink(nav[1]) }}
   <a class="nav new{{ ' on' if ep == 'new_print' }}" href="{{ url_for('new_print') }}">{{ icon('plus') }}<span>New</span></a>
-  {{ navlink(nav[2]) }}{{ navlink(nav[3]) }}
+  {{ navlink(nav[4]) }}{{ navlink(nav[5]) }}
 </nav>
 <script src="{{ static_v('app.js') }}"></script>
 {% block scripts %}{% endblock %}

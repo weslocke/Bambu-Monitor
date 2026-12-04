@@ -57,7 +57,7 @@ def add_exif(jpeg_path, orientation=6):
         fh.write(d[:2] + b"\xff\xe1" + struct.pack(">H", len(app1) + 2) + app1 + d[2:])
 
 
-@unittest.skipUnless(HAVE_FFMPEG, "ffmpeg not installed (run the tests in the printvault image)")
+@unittest.skipUnless(HAVE_FFMPEG, "ffmpeg not installed (run the tests in the bambu-monitor image)")
 class MakeThumbs(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -101,7 +101,7 @@ class MakeThumbs(unittest.TestCase):
     def test_broken_file_fails_without_leftovers(self):
         with open(self.path("d.jpg"), "wb") as fh:
             fh.write(b"not an image")
-        with self.assertLogs("printvault.thumbs", "WARNING"):
+        with self.assertLogs("bambu_monitor.thumbs", "WARNING"):
             self.assertFalse(thumbs.make(self.dir, "d.jpg"))
         self.assertEqual(os.listdir(os.path.join(self.dir, thumbs.SUBDIR)), [])
 
@@ -134,7 +134,7 @@ class Logic(unittest.TestCase):
             with open(os.path.join(d, "a.jpg"), "wb") as fh:
                 fh.write(b"\xff\xd8\xff")
             with mock.patch("subprocess.run", side_effect=FileNotFoundError("ffmpeg")), \
-                    self.assertLogs("printvault.thumbs", "WARNING"):
+                    self.assertLogs("bambu_monitor.thumbs", "WARNING"):
                 self.assertFalse(thumbs.make(d, "a.jpg"))
             self.assertFalse(thumbs.make(d, "nothere.jpg"))
             self.assertFalse(thumbs.make(d, "a.3mf"))

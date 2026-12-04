@@ -68,8 +68,11 @@ class StatusTest(unittest.TestCase):
 
     def test_active_tray(self):
         self.assertEqual(bs.active_tray(state()), {"label": "AMS A2", "ams_id": 0, "tray_id": 1, "type": "PLA",
-                                                   "name": "PLA Pure", "color": "F7CED7", "remain": 100})
+                                                   "name": "PLA Pure", "filament": "GFA19", "color": "F7CED7",
+                                                   "remain": 100})
         s = state()
+        s["device"]["extruder"]["info"][0]["snow"] = 257   # tray_now is still 1: the slot within the second AMS
+        self.assertEqual(bs.active_tray(s)["label"], "AMS B2")
         s["ams"]["tray_now"] = "255"
         self.assertIsNone(bs.active_tray(s))
         s["ams"]["tray_now"] = "254"
@@ -133,8 +136,8 @@ class ListenerTest(unittest.TestCase):
 
     def test_settings_do_not_overwrite_own_values(self):
         with ml.connect_db(app.DB_PATH) as db:
-            db.execute("INSERT INTO prints (id, name, status, printer_id, task_id, nozzle, plate_type, speed_profile, "
-                       "spaghetti_detection) VALUES (1, 'own', 'printing', ?, '1001', 0.6, 'Textured PEI Plate', 'sport', 0)",
+            db.execute("INSERT INTO prints (id, name, status, source, printer_id, task_id, nozzle, plate_type, speed_profile, "
+                       "spaghetti_detection) VALUES (1, 'own', 'printing', 'mqtt', ?, '1001', 0.6, 'Textured PEI Plate', 'sport', 0)",
                        (self.printer_id,))
         self.tracker().handle(msg())     # listener (re)starts during the print: resumes
         p = self.row()
@@ -268,6 +271,42 @@ class AppTest(unittest.TestCase):
             p = self.c.get("/api/live").get_json()["printers"][0]
         self.assertEqual((p["cover"], p["own_cover"], p["printer_photo"], p["camera"]),
                          ("/thumb/1600/t.png", False, "/thumb/1600/pr.jpg", True))
+
+    def test_liveview_off_is_read_from_the_report(self):
+        self.assertIs(bs.liveview_off(state()), False)
+        self.assertIs(bs.liveview_off(state(ipcam={"rtsp_url": "disable"})), True)
+        self.assertIsNone(bs.liveview_off(state(ipcam={})))
+        self.assertIsNone(bs.liveview_off({}))
+
+    def live_reply(self, **fields):
+        from unittest import mock
+        resp = mock.MagicMock()
+        resp.__enter__.return_value.read.return_value = json.dumps({"printers": [{"printer_id": 1, **fields}]}).encode()
+        return mock.patch("urllib.request.urlopen", return_value=resp)
+
+    def test_api_live_flags_liveview_off_for_rtsps_only(self):
+        with ml.connect_db(app.DB_PATH) as db:
+            db.execute("INSERT INTO printers (id, name, ip, access_code, bambu_model) VALUES (1, 'P', '10.0.0.2', 'x', 'p2s')")
+        with self.live_reply(liveview_off=True):
+            p = self.c.get("/api/live").get_json()["printers"][0]
+        self.assertEqual((p["camera"], p["camera_off"]), (True, True))
+        self.assertNotIn("liveview_off", p)
+        with self.live_reply(liveview_off=False):
+            self.assertFalse(self.c.get("/api/live").get_json()["printers"][0]["camera_off"])
+        with self.live_reply():
+            self.assertFalse(self.c.get("/api/live").get_json()["printers"][0]["camera_off"])
+        with ml.connect_db(app.DB_PATH) as db:
+            db.execute("UPDATE printers SET bambu_model = 'a1'")   # port 6000 camera: the RTSPS switch says nothing
+        with self.live_reply(liveview_off=True):
+            self.assertFalse(self.c.get("/api/live").get_json()["printers"][0]["camera_off"])
+
+    def test_stream_says_liveview_is_off(self):
+        with ml.connect_db(app.DB_PATH) as db:
+            db.execute("INSERT INTO printers (id, name, ip, access_code, bambu_model) VALUES (1, 'P', '10.0.0.2', 'x', 'p2s')")
+        with self.live_reply(liveview_off=True):
+            r = self.c.get("/printers/1/camera.mjpg")
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("LAN Only Liveview is off", r.get_data(as_text=True))
 
 
 class FormatTest(unittest.TestCase):

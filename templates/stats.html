@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Statistics · Bambu Monitor{% endblock %}
+{% macro bar(value, top, text) -%}
+<td class="barcell"><span class="barline"><i style="width:{{ (70 * value / top)|round(1) if top else 0 }}%"></i><span class="num">{{ text }}</span></span></td>
+{%- endmacro %}
+{% macro table(title, first, rows) -%}
+<section class="panel">
+  <h2>{{ title }}</h2>
+  <div class="tablewrap"><table class="nums">
+    <thead><tr><th>{{ first }}</th><th>Hours printed</th><th>Prints</th><th>Succeeded</th><th>Failed</th><th>Success rate</th>{% if s.total.grams %}<th>Filament</th>{% endif %}</tr></thead>
+    <tbody>
+    {% set top = rows|map(attribute='minutes')|max %}
+    {% for r in rows %}<tr><th scope="row">{{ caller(r) }}</th>{{ bar(r.minutes, top, "%.1f"|format(r.minutes / 60)) }}
+      <td>{{ r.n }}</td><td>{{ r.ok or 0 }}</td><td>{{ r.bad or 0 }}</td><td>{{ r.rate ~ " %" if r.rate is not none else "–" }}</td>{% if s.total.grams %}<td>{{ "%.2f"|format(r.grams / 1000) }} kg</td>{% endif %}</tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{%- endmacro %}
+{% block content %}
+<header class="dhead"><div><h1 class="dtitle">Statistics</h1></div></header>
+{% if s.total.n %}
+<div class="stack">
+<dl class="specs tiles">
+  <div class="spec"><dt>{{ icon('grid') }}Prints</dt><dd class="num">{{ s.total.n }}</dd></div>
+  <div class="spec"><dt>{{ icon('check') }}Success rate</dt><dd class="num">{{ s.total.rate ~ " %" if s.total.rate is not none else "–" }}</dd></div>
+  <div class="spec"><dt>{{ icon('clock') }}Printed</dt><dd class="num">{{ s.total.minutes|duration }}</dd></div>
+  <div class="spec"><dt>{{ icon('weight') }}Filament</dt><dd class="num">{{ "%.2f kg"|format(s.total.grams / 1000) if s.total.grams else "–" }}</dd></div>
+</dl>
+{% call(r) table("By month", "Month", s.months) %}{{ r.month|month }}{% endcall %}
+{% call(r) table("By printer", "Printer", s.printers) %}{% if r.id %}<a class="link" href="{{ url_for('index', printer=r.id) }}">{{ r.name }}</a>{% else %}No printer{% endif %}{% endcall %}
+{% if s.materials|selectattr("name")|list %}{% call(r) table("By material", "Material", s.materials) %}{% if r.name %}<a class="link" href="{{ url_for('index', material=r.name) }}">{{ r.name }}</a>{% else %}Not filled in{% endif %}{% endcall %}{% endif %}
+{% if s.fails %}
+<section class="panel">
+  <h2>Why prints failed</h2>
+  <div class="tablewrap"><table class="nums"><thead><tr><th>Reason</th><th>Prints</th></tr></thead><tbody>
+    {% set top = s.fails|map(attribute='n')|max %}
+    {% for r in s.fails %}<tr><th scope="row">{% if r.name %}<a class="link" href="{{ url_for('index', status='failed', fail=r.name) }}">{{ r.name|label }}</a>{% else %}No reason filled in{% endif %}</th>{{ bar(r.n, top, r.n) }}</tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+</div>
+{% else %}
+<div class="empty">{{ icon('layers') }}<h2>Nothing to count yet</h2><p>Numbers appear here after the first finished print.</p></div>
+{% endif %}
+{% endblock %}

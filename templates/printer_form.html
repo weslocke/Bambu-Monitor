@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}{{ "Edit printer" if pr.id else "New printer" }} · Printvault{% endblock %}
+{% block title %}{{ "Edit printer" if pr.id else "New printer" }} · Bambu Monitor{% endblock %}
 {% block content %}
 <a class="crumb" href="{{ url_for('printers') }}">{{ icon('back') }}Printers</a>
 <header class="dhead">
@@ -17,7 +17,7 @@
       <option value="">– choose –</option>
       {% for value, (text, cam) in bambu_models.items() %}<option value="{{ value }}" {% if value == pr.bambu_model %}selected{% endif %}>{{ text }}</option>{% endfor %}
     </select>
-    <small>Picks the camera route: RTSPS (X1, H2, P2S) or the JPEG stream on port 6000 (A1, P1).</small>
+    <small>Picks the camera route: RTSPS (X1, H2, P2S, P3C) or the JPEG stream on port 6000 (A1, P1).</small>
   </label>
   <label id="camera-type-field"{% if pr.bambu_model != 'other' %} hidden{% endif %}>Camera
     <select name="camera_type">
@@ -29,12 +29,13 @@
   <label class="wide">Notes<textarea name="notes" rows="4" placeholder="Nozzles, purchase date, serial number, upgrades…">{{ pr.notes or '' }}</textarea></label>
   <fieldset class="wide">
     <legend>{{ icon('link') }}Live connection (Bambu Lab, read-only)</legend>
-    <p class="hint">Printvault listens in via MQTT and keeps track of prints automatically. Nothing is sent to the printer; cloud mode can stay on. You find the IP and access code on the printer under Settings → Network/WLAN.</p>
+    <p class="hint">Bambu Monitor listens in via MQTT and keeps track of prints automatically. Nothing is sent to the printer; cloud mode can stay on. You find the IP and access code on the printer under Settings → Network/WLAN.</p>
     <label>IP address<input name="ip" value="{{ pr.ip or '' }}" placeholder="e.g. 192.0.2.10" inputmode="decimal" autocomplete="off"></label>
     <label>Serial number<input name="serial" value="{{ pr.serial or '' }}" placeholder="e.g. 00M00A000000000" autocomplete="off"></label>
     <label>Access code<input type="password" name="access_code" value="" autocomplete="new-password"
       placeholder="{{ 'set, leave empty to keep (a new IP address needs it again)' if pr.has_access_code else '8 characters' }}"></label>
     <label class="check"><input type="checkbox" name="mqtt_enabled" value="1" {% if pr.mqtt_enabled %}checked{% endif %}> Live connection on</label>
+    <label class="check"><input type="checkbox" name="record_timelapse" value="1" {% if pr.record_timelapse %}checked{% endif %}> Make a Bambu Monitor timelapse of every print, from the camera (one picture per layer)</label>
   </fieldset>
   <fieldset class="wide">
     <legend>{{ icon('image') }}Photo</legend>
