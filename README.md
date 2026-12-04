@@ -13,9 +13,9 @@ A self-hosted monitor and print log for Bambu Lab printers. It follows your prin
 > [!WARNING]
 > **There is no login.** Anyone who can reach Bambu Monitor can see, change and delete everything, and watch the printer's camera. Only run it on a network you trust (your home network, or a VPN such as WireGuard or Tailscale), never directly on the internet.
 
-![Home page: the running print with its 3D model, temperatures and progress, and the print log below](docs/screenshots/home.png)
+![Home page: live video of the running print, its 3D model, progress and temperatures](docs/screenshots/home.webp)
 
-*All screenshots show made-up prints. During a real print, the live camera is on the left.*
+![The print log, with a photo of every print](docs/screenshots/prints.webp)
 
 ## What it does
 
@@ -36,7 +36,7 @@ A self-hosted monitor and print log for Bambu Lab printers. It follows your prin
 
 | 3D view | Statistics | Phone |
 |---|---|---|
-| ![A vase shown layer by layer](docs/screenshots/3d-view.png) | ![Statistics per month, printer and material](docs/screenshots/statistics.png) | ![The running print on a phone](docs/screenshots/phone.png) |
+| ![A two-colour dragon in the 3D view](docs/screenshots/3d-view.webp) | ![Statistics per month, printer and material](docs/screenshots/statistics.webp) | ![The running print on a phone](docs/screenshots/phone.webp) |
 
 ## Quick start
 
@@ -79,6 +79,6 @@ Bambu Monitor cannot start, stop or change a print: it only listens to the print
 
 ## Licence
 
-[MIT](LICENSE), as Printvault and bambu-timelapse-sync are. Their copyright notices are in the licence file and must stay there.
+MIT, as Printvault and bambu-timelapse-sync are. Their copyright notices are in [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) and must stay with the code.
 
 Bambu Lab, Bambu Studio, Bambu Handy and MakerWorld are trademarks of their owners. Bambu Monitor is an independent project, not affiliated with or endorsed by Bambu Lab, nor by the authors of the projects it is built on.

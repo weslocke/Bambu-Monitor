@@ -43,4 +43,4 @@ If saving timelapses is all you need, use bambu-timelapse-sync itself: it is a s
 
 Bambu Monitor runs on [Flask](https://flask.palletsprojects.com/), [gunicorn](https://gunicorn.org/), [Eclipse Paho](https://eclipse.dev/paho/) and [FFmpeg](https://ffmpeg.org/).
 
-The full licence texts and notices are in [LICENSE](LICENSE) and `static/fonts/`. None of these projects endorses Bambu Monitor.
+The full licence texts and notices are in [LICENSE](LICENSE), [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) and `static/fonts/`. None of these projects endorses Bambu Monitor.
