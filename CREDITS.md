@@ -16,7 +16,7 @@ Bambu Monitor is a modified version of Printvault. It started as a copy of [comm
 - the protection against other websites, and the thumbnails without metadata;
 - the design of the interface, the icons, the Docker setup and the test suite.
 
-Added or changed since then: timelapse downloads, timelapses made from the camera, the 3D view, model files from the printer, the Timelapses and Statistics pages, repeat prints, the camera page and connection check, support for the P3C, backups and clean-up, a new layout of the home page, and many fixes. The [changelog](CHANGELOG.md) lists them. Mistakes in those parts are not Emphyrio's.
+Added or changed since then: timelapse downloads, timelapses made from the camera, the 3D view, model files from the printer, the Timelapses and Statistics pages, repeat prints, Pushover notifications, the camera page and connection check, support for the P3C, backups and clean-up, a new layout of the home page, and many fixes. The [changelog](CHANGELOG.md) lists them. Mistakes in those parts are not Emphyrio's.
 
 ## bambu-timelapse-sync, by pmaxhogan
 

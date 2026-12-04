@@ -21,6 +21,7 @@ import ssl
 import threading
 import time
 import urllib.parse
+from concurrent.futures import Future
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -147,8 +148,10 @@ class PrinterTracker:
 
     def __init__(self, printer_id, printer_name, db_path, clock=now_local, notifier=None):
         self.printer_id = printer_id
-        self.notifier = notifier  # callable(kind, title, message, tags, priority) or None
-        self.snapshotter = None   # callable(print_id, status): camera image at the end, or None
+        self.notifier = notifier  # callable(kind, title, message, tags, priority, path, picture) or None
+        self.snapshotter = None   # callable(print_id, status): camera image at the end, or None. Returns a function
+                                  # that waits for the image, for in the notification
+        self.photographer = None  # callable(): what the camera shows now (a JPEG or None), or None
         self.modeler = None       # callable(): a print runs, its sliced file can be fetched; or None
         self.model_stage = None   # (print_id, whether it has a layer yet) at the last call of it
         self.timelapser = None    # callable(print_id): a print ended, its timelapse can be fetched; or None
@@ -415,31 +418,27 @@ class PrinterTracker:
             except Exception:
                 log.exception("printer %s: planning the timelapse download failed", self.printer_id)
         if seen_live:   # no notification or photo for an end only noticed after a restart
-            self._notify(row["name"], status, minutes, fail_note)
-            self._snapshot(print_id, status)
+            self._notify(print_id, row["name"], status, minutes, fail_note, self._snapshot(print_id, status))
 
     def _snapshot(self, print_id, status):
         if self.snapshotter is None:
-            return
+            return None
         try:
-            self.snapshotter(print_id, status)
+            return self.snapshotter(print_id, status)
         except Exception:
             log.exception("printer %s: starting the camera snapshot failed", self.printer_id)
+            return None
 
-    def _notify(self, name, status, minutes, fail_note):
-        if self.notifier is None:
-            return
-        try:
-            if status == "succeeded":
-                took = f" · {minutes // 60}h {minutes % 60:02d}m" if minutes is not None else ""
-                self.notifier("finish", f"Print finished: {name}", f"{self.printer_name}{took}",
-                              tags=["white_check_mark"])
-            else:
-                self.notifier("failed", f"Print failed: {name}",
-                              f"{self.printer_name}\n{fail_note or 'No error code from the printer.'}",
-                              tags=["x"], priority=4)
-        except Exception:
-            log.exception("printer %s: sending the notification failed", self.printer_id)
+    def _notify(self, print_id, name, status, minutes, fail_note, picture):
+        options = {"path": f"/print/{print_id}", "picture": picture}
+        if status == "succeeded":
+            took = f" · {minutes // 60}h {minutes % 60:02d}m" if minutes is not None else ""
+            self._send("finish", f"Print finished: {name}", f"{self.printer_name}{took}",
+                       tags=["white_check_mark"], **options)
+        else:
+            self._send("failed", f"Print failed: {name}",
+                       f"{self.printer_name}\n{fail_note or 'No error code from the printer.'}",
+                       tags=["x"], priority=4, **options)
 
     def _send(self, kind, title, message, **options):
         if self.notifier is None:
@@ -464,7 +463,8 @@ class PrinterTracker:
         layer = bambu_status.as_int(self.state.get("layer_num"))
         lines = [self.printer_name + (f" · layer {layer}" if layer else ""), *([why] if why and why != "Paused" else []),
                  *hms.values()]
-        self._send("paused", f"Print paused: {self._job_name()}", "\n".join(lines), tags=["pause_button"], priority=4)
+        self._send("paused", f"Print paused: {self._job_name()}", "\n".join(lines), tags=["pause_button"], priority=4,
+                   path=f"/print/{self.print_id}" if self.print_id else "/", picture=self.photographer)
 
     def _warn(self):
         """Reports new serious warnings during a print, and a camera that was switched off."""
@@ -475,7 +475,7 @@ class PrinterTracker:
             self.warned = (self.print_id, known | frozenset(hms))
             if new:
                 self._send("paused", f"Printer warning: {self._job_name()}", "\n".join([self.printer_name, *new]),
-                           tags=["warning"], priority=4)
+                           tags=["warning"], priority=4, path=f"/print/{self.print_id}", picture=self.photographer)
         off = bambu_status.liveview_off(self.state) if self.rtsps else None
         if off is None or off == self.liveview_off:
             return
@@ -487,7 +487,7 @@ class PrinterTracker:
         if off and not known:
             self._send("camera", f"Camera off: {self.printer_name}",
                        "LAN Only Liveview is off, so there is no live video, end photo or Bambu Monitor timelapse. "
-                       "The printer probably restarted. Switch it back on at the printer's screen.", tags=["camera"])
+                       "The printer probably restarted. Switch it back on at the printer's screen.", tags=["camera"], path="/printers")
 
     def _fail_info(self, err):
         """(explanation, suggested fail reason) for a failed print, from print_error and active HMS."""
@@ -737,6 +737,7 @@ class Supervisor:
             if tracker is None:
                 tracker = self.trackers[pid] = PrinterTracker(pid, cfg["name"], self.db_path, notifier=self.notifier)
                 tracker.snapshotter = lambda print_id, status, pid=pid: self.take_snapshot(pid, print_id, status)
+                tracker.photographer = lambda pid=pid: self.picture_now(pid)
                 tracker.timelapser = lambda _print_id, pid=pid: self.timelapses.nudge(pid)
                 tracker.modeler = lambda pid=pid: self.timelapses.nudge(pid, delay=timelapse.MODEL_DELAY)
             tracker.printer_name = cfg["name"]
@@ -797,14 +798,28 @@ class Supervisor:
         return out
 
     def take_snapshot(self, printer_id, print_id, status):
-        """Camera image in the background, so MQTT processing does not wait."""
+        """Camera image in the background, so MQTT processing does not wait. Returns a function that waits for
+        the image: a second connection for the notification could break the first one."""
         cfg = self.cfgs.get(printer_id)
         if cfg is None:
-            return
-        threading.Thread(target=self._snapshot_worker, args=(cfg, print_id, status),
+            return None
+        shot = Future()
+        threading.Thread(target=self._snapshot_worker, args=(cfg, print_id, status, shot),
                          daemon=True, name=f"snapshot-{print_id}").start()
+        return lambda: shot.result(camera.SNAPSHOT_TIMEOUT + 10)
 
-    def _snapshot_worker(self, cfg, print_id, status):
+    def picture_now(self, printer_id):
+        """What the camera of a printer shows now, as a JPEG, or None."""
+        jpeg = self.recorder.picture(printer_id)
+        cfg, tracker = self.cfgs.get(printer_id), self.trackers.get(printer_id)
+        if jpeg or cfg is None or tracker is None:
+            return jpeg
+        route = bambu_models.printer_camera(cfg)
+        if route is None or (route == bambu_models.RTSPS and bambu_status.liveview_off(tracker.state)):
+            return None
+        return camera.grab_snapshot(cfg["ip"], cfg["access_code"], route=route)
+
+    def _snapshot_worker(self, cfg, print_id, status, shot=None):
         try:
             route = bambu_models.printer_camera(cfg)
             if route is None:
@@ -816,11 +831,16 @@ class Supervisor:
                             cfg["id"], print_id)
                 return
             jpeg = camera.grab_snapshot(cfg["ip"], cfg["access_code"], route=route)
+            if shot is not None:
+                shot.set_result(jpeg)
             file_id = save_snapshot(self.db_path, UPLOAD_DIR, print_id, jpeg, status, now_local())
             log.info("printer %s: camera image for print %s saved (file %s)", cfg["id"], print_id, file_id)
         except Exception as e:
             log.warning("printer %s: camera image for print %s failed: %s",
                         cfg["id"], print_id, camera.redact(e, cfg["access_code"]))
+        finally:
+            if shot is not None and not shot.done():
+                shot.set_result(None)
 
     def tick(self):
         try:

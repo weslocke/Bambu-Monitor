@@ -86,6 +86,6 @@ The network is the boundary. Within it, Bambu Monitor protects you against other
 
 - Only known host names are answered (against DNS rebinding).
 - Requests that change something must come from Bambu Monitor's own pages. Scripts that send no browser headers, such as curl, still work.
-- Access codes and the ntfy token are never shown. A new printer address or ntfy server needs them again, so they cannot be sent elsewhere unnoticed.
+- Access codes, the ntfy token and the Pushover keys are never shown. A new printer address needs its access code again, and a new ntfy server its token, so neither can be sent elsewhere unnoticed.
 - Photos are recognised by their content, not their name, and shown without metadata such as GPS positions. The originals are stored unchanged.
-- The pages load nothing from other sites.
+- The pages load nothing from other sites. The server itself only contacts your printers, ntfy or Pushover if you set them up, and MakerWorld when you import from it.

@@ -114,7 +114,8 @@ def check_and_notify(db_path, notifier, now=None):
             st = task_status(db, t, now)
             if st["due"] and not t["notified_at"]:
                 if notifier("maintenance", f"Maintenance: {t['name']}",
-                            f"{t['printer_name']}: {describe(t, st)}", tags=["wrench"]):
+                            f"{t['printer_name']}: {describe(t, st)}", tags=["wrench"],
+                            path=f"/printers/{t['printer_id']}/maintenance"):
                     db.execute("UPDATE maintenance_tasks SET notified_at = ? WHERE id = ?", (now.isoformat(), t["id"]))
                     db.commit()   # do not keep the database locked while the next one is being sent
                     sent += 1

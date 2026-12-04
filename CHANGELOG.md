@@ -10,6 +10,7 @@ Bambu Monitor is a modified version of [Printvault](https://github.com/emphyri0/
 - **3D view** of sliced files, layer by layer, and live next to the camera during a print.
 - **Bambu Monitor's own timelapse** of every print, made from the camera with a picture at every layer.
 - **Timelapses page** with sizes, quick selections (failed prints, older repeats) and bulk delete. Videos can be uploaded by hand and moved to another print, and have a preview image. Optional: delete videos of failed prints after a number of days.
+- **Pushover** for notifications, next to ntfy, with a picture from the camera. Messages can link to the print's page.
 - **Notifications** when a print pauses, the printer gives a serious warning, or LAN Only Liveview is off.
 - **Printers:** connection check, a camera page, and the P3C as a model.
 - **Repeat prints** take over details from earlier prints of the same model; **statistics** page; database backup and clean-up of leftover files.

@@ -21,7 +21,12 @@
 
 ## Notifications
 
-Install the [ntfy](https://ntfy.sh) app, think of a long topic name that nobody can guess, and subscribe to it. Fill in the same topic under **Settings**, choose what you want to hear about, save, and use **Send test notification**. On the public ntfy.sh server anyone who knows the topic can read along.
+Messages can go to ntfy, to Pushover, or to both. Set them up under **Settings**, choose what you want to hear about, save, and use **Send test notification**.
+
+- **[ntfy](https://ntfy.sh):** install the app, think of a long topic name that nobody can guess, and subscribe to it. Fill in the same topic in Bambu Monitor. On the public ntfy.sh server anyone who knows the topic can read along.
+- **[Pushover](https://pushover.net):** [make an application](https://pushover.net/apps/build) there, with [this icon](../static/pushover-icon.png) if you like, and fill in its API token and your user key. Messages about prints come with a picture from the camera, which you can switch off. During your quiet hours they make no sound, unless you allow that for failed and paused prints.
+
+With **Address of Bambu Monitor** filled in, a message links to the print's page. Use an address that works on your phone.
 
 ## When something does not work
 
@@ -33,6 +38,8 @@ Install the [ntfy](https://ntfy.sh) app, think of a long topic name that nobody 
 | No camera | Turn on **LAN Only Liveview** on the printer; some forget it after a restart |
 | No timelapse from the printer | Was timelapse on for that print? The print's page says how the last look went; **Look on the printer now** tries again. |
 | A timelapse is on the wrong print | Use **Move**, and check that `BAMBU_MONITOR_TZ` is the printer's time zone |
+| No notifications | **Send test notification** under **Settings** shows what is wrong. Is the kind of message ticked under *When?* |
+| The link in a message does not open | Fill in an **Address of Bambu Monitor** that works on your phone. Away from home you need a VPN. |
 | No 3D model on a P2S | Turn on **Device → Print Options → Store Sent Files on External Storage** in Bambu Studio, with a USB stick in the printer |
 | A print has the status *Unknown* | The listener was off when it ended. Set the status with **Edit**. |
 

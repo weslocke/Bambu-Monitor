@@ -1,9 +1,13 @@
-"""Tests for ntfy notifications, maintenance tasks and their pages (no network)."""
+"""Tests for notifications (ntfy and Pushover), maintenance tasks and their pages (no network)."""
+import base64
+import io
 import json
 import os
 import sqlite3
 import sys
 import unittest
+import urllib.error
+import urllib.parse
 from contextlib import closing
 from datetime import datetime, timedelta
 from unittest import mock
@@ -131,6 +135,95 @@ class NotifierTest(unittest.TestCase):
             self.assertTrue(n("failed", "a", "b"))
 
 
+PUSHOVER = {"pushover_token": "a" * 30, "pushover_user": "u" * 30}
+
+
+def form(req):
+    return {k: v[0] for k, v in urllib.parse.parse_qs(req.data.decode()).items()}
+
+
+def refusal(code=400, body=b'{"errors": ["application token is invalid"], "status": 0}'):
+    return urllib.error.HTTPError("http://x", code, "Bad Request", {}, io.BytesIO(body))
+
+
+class PushoverTest(unittest.TestCase):
+    def send(self, *args, cfg=None, fail=None, **options):
+        f = FakeUrlopen(fail)
+        notify.post_pushover({**PUSHOVER, **(cfg or {})}, *args, urlopen=f, **options)
+        return f.requests
+
+    def test_message(self):
+        req = self.send("Title", "Text", tags=["x"], priority=4)[0]
+        self.assertEqual((req.full_url, req.get_method()), (notify.PUSHOVER_URL, "POST"))
+        self.assertEqual(form(req), {"token": "a" * 30, "user": "u" * 30, "title": "Title", "message": "Text"})
+        self.assertEqual(len(form(self.send("T", "é" * 2000)[0])["message"]), 1024)
+        self.assertEqual(form(self.send("T", "")[0])["message"], "T")   # Pushover refuses an empty one
+
+    def test_loud_only_when_asked_and_important(self):
+        loud = {"pushover_loud": "1"}
+        self.assertEqual(form(self.send("T", "M", cfg=loud, priority=4)[0])["priority"], "1")
+        self.assertNotIn("priority", form(self.send("T", "M", cfg=loud)[0]))
+
+    def test_link_needs_the_address(self):
+        req = self.send("T", "M", cfg={"app_url": "http://nas:8100/"}, path="/print/3")[0]
+        self.assertEqual(form(req)["url"], "http://nas:8100/print/3")
+        self.assertNotIn("url", form(self.send("T", "M", path="/print/3")[0]))
+
+    def test_picture(self):
+        data = form(self.send("T", "M", picture=lambda: b"jpeg")[0])
+        self.assertEqual((data["attachment_type"], base64.b64decode(data["attachment_base64"])), ("image/jpeg", b"jpeg"))
+        never = mock.Mock()
+        self.assertNotIn("attachment_base64", form(self.send("T", "M", cfg={"pushover_photo": "0"}, picture=never)[0]))
+        never.assert_not_called()
+        for picture in (lambda: None, lambda: b"x" * (notify.MAX_PICTURE + 1)):
+            self.assertNotIn("attachment_base64", form(self.send("T", "M", picture=picture)[0]))
+        with self.assertLogs("bambu_monitor.notify", "WARNING"):   # the message still goes out
+            self.assertEqual(len(self.send("T", "M", picture=mock.Mock(side_effect=TimeoutError))), 1)
+
+    def test_refused_picture_is_left_out(self):
+        sent = []
+
+        def urlopen(req, timeout=None):
+            sent.append(form(req))
+            if "attachment_base64" in sent[-1]:
+                raise refusal(413, b"")
+            return FakeUrlopen()(req)
+        with self.assertLogs("bambu_monitor.notify", "WARNING"):
+            notify.post_pushover(PUSHOVER, "T", "M", picture=lambda: b"jpeg", urlopen=urlopen)
+        self.assertEqual(["attachment_base64" in s for s in sent], [True, False])
+
+    def test_errors(self):
+        for fail, text in ((refusal(), "application token is invalid"), (refusal(500, b"<html>"), "HTTP 500"), (OSError("gone"), "gone")):
+            with self.assertRaises(notify.NotifyError) as cm:
+                self.send("T", "M", fail=fail)
+            self.assertIn(text, str(cm.exception))
+            self.assertNotIn("a" * 30, str(cm.exception))
+
+
+class BothServicesTest(unittest.TestCase):
+    def test_one_failing_does_not_stop_the_other(self):
+        fresh_db()
+        set_cfg(**PUSHOVER, app_url="http://nas:8100")
+        sent = []
+
+        def urlopen(req, timeout=None):
+            if "ntfy" in req.full_url:
+                raise OSError("gone")
+            sent.append(form(req))
+            return FakeUrlopen()(req)
+        n = notify.Notifier(app.DB_PATH, urlopen=urlopen, background=False)
+        with self.assertLogs("bambu_monitor.notify", "WARNING"):
+            self.assertTrue(n.deliver("maintenance", "T", "M", path="/printers"))
+        self.assertEqual(sent[0]["url"], "http://nas:8100/printers")
+
+    def test_ntfy_gets_the_link_but_no_picture(self):
+        f, picture = FakeUrlopen(), mock.Mock()
+        notify.post({"ntfy_url": "https://ntfy.example", "ntfy_topic": "abc", "app_url": "http://nas:8100"}, "T", "M",
+                    path="/print/3", picture=picture, urlopen=f)
+        self.assertEqual(f.bodies()[0]["click"], "http://nas:8100/print/3")
+        picture.assert_not_called()
+
+
 class Clock:
     def __init__(self, t=T0):
         self.t = t
@@ -151,7 +244,7 @@ class TrackerNotifyTest(unittest.TestCase):
         self.sent = []
         self.clock = Clock()
 
-    def notifier(self, kind, title, message, tags=(), priority=None):
+    def notifier(self, kind, title, message, **options):
         self.sent.append((kind, title, message))
         return True
 
@@ -203,7 +296,7 @@ class MaintenanceTest(unittest.TestCase):
             self.pid = db.execute("INSERT INTO printers (name) VALUES ('P2S')").lastrowid
         self.sent = []
 
-    def notifier(self, kind, title, message, tags=(), priority=None):
+    def notifier(self, kind, title, message, **options):
         self.sent.append((kind, title, message))
         return True
 
@@ -323,6 +416,24 @@ class PagesTest(unittest.TestCase):
         cfg = self.cfg()
         self.assertNotIn("ntfy_url", cfg)
         self.assertNotIn("ntfy_topic", cfg)
+
+    def test_pushover_settings(self):
+        self.c.post("/settings", data={**PUSHOVER, "pushover_photo": "1", "app_url": "http://nas:8100"})
+        self.assertEqual({k: self.cfg()[k] for k in PUSHOVER}, PUSHOVER)
+        html = self.c.get("/settings").get_data(as_text=True)
+        self.assertNotIn("a" * 30, html)
+        self.assertNotIn("u" * 30, html)
+        self.assertIn("http://nas:8100", html)
+        self.c.post("/settings", data={"pushover_token": "too short", "app_url": "javascript:alert(1)"})   # kept
+        self.assertEqual((self.cfg()["pushover_token"], self.cfg()["app_url"]), ("a" * 30, "http://nas:8100"))
+        f = FakeUrlopen()
+        with mock.patch.object(notify._opener, "open", f):
+            html = self.c.post("/settings/test", follow_redirects=True).get_data(as_text=True)
+        self.assertIn("Test notification sent to Pushover", html)
+        self.assertEqual(len(f.requests), 1)
+        self.c.post("/settings", data={"clear_pushover": "1"})
+        self.assertEqual(self.cfg()["pushover_user"], "")
+        self.assertIn("Set up ntfy or Pushover first", self.c.post("/settings/test", follow_redirects=True).get_data(as_text=True))
 
     def test_test_button(self):
         set_cfg()

@@ -202,6 +202,14 @@ class EndSnapshotTest(unittest.TestCase):
         self.tracker().handle(report("FINISH"))    # listener restarts after the end
         self.assertEqual(self.calls, [])
 
+    def test_notification_gets_the_end_photo(self):
+        sent = []
+        t = ml.PrinterTracker(1, "P2S", app.DB_PATH, notifier=lambda *a, **k: sent.append(k))
+        t.snapshotter = lambda print_id, status: lambda: b"jpeg"
+        t.handle({"print": {"gcode_state": "RUNNING", "task_id": "9", "subtask_name": "x"}})
+        t.handle({"print": {"gcode_state": "FINISH", "task_id": "9"}})
+        self.assertEqual((sent[0]["picture"](), sent[0]["path"]), (b"jpeg", f"/print/{t.last_print}"))
+
     def test_snapshotter_error_does_not_break_tracking(self):
         t = self.tracker()
         t.snapshotter = mock.Mock(side_effect=RuntimeError("broken"))
@@ -271,6 +279,27 @@ class EndSnapshotTest(unittest.TestCase):
             sup._snapshot_worker(cfg, 1, "succeeded")
         grab.assert_not_called()
         self.assertIn("LAN Only Liveview is off", "\n".join(logs.output))
+
+    def test_waiting_for_the_photo(self):
+        sup = ml.Supervisor(app.DB_PATH)
+        sup.cfgs = sup.configs()
+        pid = self.new_print([])[0]
+        for grab, expected in (({"return_value": b"jpeg"}, b"jpeg"), ({"side_effect": camera.CameraError("no")}, None)):
+            with mock.patch("camera.grab_snapshot", **grab), mock.patch.object(ml, "save_snapshot"), self.assertLogs("bambu_monitor.mqtt"):
+                self.assertEqual(sup.take_snapshot(self.printer_id, pid, "succeeded")(), expected)
+        self.assertIsNone(sup.take_snapshot(999, pid, "succeeded"))
+
+    def test_picture_now(self):
+        sup = ml.Supervisor(app.DB_PATH)
+        sup.cfgs = sup.configs()
+        sup.trackers[self.printer_id] = ml.PrinterTracker(self.printer_id, "P2S", app.DB_PATH)
+        with mock.patch("camera.grab_snapshot", return_value=b"new") as grab:
+            self.assertEqual(sup.picture_now(self.printer_id), b"new")
+            with mock.patch.object(sup.recorder, "picture", return_value=b"recorded"):   # no second connection
+                self.assertEqual(sup.picture_now(self.printer_id), b"recorded")
+            sup.trackers[self.printer_id].state = {"ipcam": {"rtsp_url": "disable"}}
+            self.assertIsNone(sup.picture_now(self.printer_id))
+        self.assertEqual(grab.call_count, 1)
 
     def test_worker_logs_redacted_and_continues(self):
         sup = ml.Supervisor(app.DB_PATH)

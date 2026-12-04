@@ -14,6 +14,17 @@
     {% if cfg.has_token %}<label class="check"><input type="checkbox" name="clear_token" value="1"> Clear token</label>{% endif %}
   </fieldset>
   <fieldset class="wide">
+    <legend>{{ icon('bell') }}Notifications via Pushover</legend>
+    <p class="hint">Make an application on <a class="link" href="https://pushover.net/apps/build" target="_blank" rel="noopener noreferrer">pushover.net</a> (<a class="link" href="{{ url_for('static', filename='pushover-icon.png') }}" download="bambu-monitor.png">icon for it</a>) and fill in its API token here. Your user key is on your Pushover page.</p>
+    <label>API token<input type="password" name="pushover_token" value="" autocomplete="new-password" placeholder="{{ 'set, leave empty to keep' if cfg.has_pushover[0] else '30 characters' }}"></label>
+    <label>User key<input type="password" name="pushover_user" value="" autocomplete="new-password" placeholder="{{ 'set, leave empty to keep' if cfg.has_pushover[1] else '30 characters' }}"></label>
+    <div class="checks wide">
+      <label class="check"><input type="checkbox" name="pushover_photo" value="1" {% if cfg.pushover_photo == '1' %}checked{% endif %}> Add a picture from the camera</label>
+      <label class="check"><input type="checkbox" name="pushover_loud" value="1" {% if cfg.pushover_loud == '1' %}checked{% endif %}> Make a sound for failed and paused prints, and serious warnings, during my quiet hours too</label>
+      {% if cfg.has_pushover[0] or cfg.has_pushover[1] %}<label class="check"><input type="checkbox" name="clear_pushover" value="1"> Clear the token and key</label>{% endif %}
+    </div>
+  </fieldset>
+  <fieldset class="wide">
     <legend>{{ icon('send') }}When?</legend>
     <div class="checks wide">
       <label class="check"><input type="checkbox" name="notify_finish" value="1" {% if cfg.notify_finish == '1' %}checked{% endif %}> Print finished</label>
@@ -22,6 +33,7 @@
       <label class="check"><input type="checkbox" name="notify_paused" value="1" {% if cfg.notify_paused == '1' %}checked{% endif %}> Print paused, or a serious printer warning during a print</label>
       <label class="check"><input type="checkbox" name="notify_camera" value="1" {% if cfg.notify_camera == '1' %}checked{% endif %}> LAN Only Liveview is off (some printers forget it after a restart)</label>
     </div>
+    <label class="wide">Address of Bambu Monitor<input name="app_url" value="{{ cfg.app_url or '' }}" placeholder="http://192.168.1.10:8100" autocomplete="off"><small>For the link in a message to the print's page. Use an address that works on your phone, or leave it empty for no link.</small></label>
   </fieldset>
   <fieldset class="wide">
     <legend>{{ icon('video') }}Timelapses and model files</legend>
@@ -38,7 +50,7 @@
   </fieldset>
   <div class="actions wide">
     <button class="btn primary">{{ icon('check') }}<span>Save</span></button>
-    <button class="btn" form="testsend" {% if not (cfg.ntfy_url and cfg.ntfy_topic) %}disabled title="Save a URL and topic first"{% endif %}>{{ icon('send') }}<span>Send test notification</span></button>
+    <button class="btn" form="testsend" {% if not cfg.can_notify %}disabled title="Set up ntfy or Pushover and save first"{% endif %}>{{ icon('send') }}<span>Send test notification</span></button>
   </div>
   <fieldset class="wide">
     <legend>{{ icon('info') }}About</legend>

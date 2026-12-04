@@ -1317,8 +1317,19 @@ def settings():
         f = request.form
         url = f.get("ntfy_url", "").strip()
         topic = f.get("ntfy_topic", "").strip()
-        values = {"ntfy_url": url, "ntfy_topic": topic}
+        values = {"ntfy_url": url, "ntfy_topic": topic, "app_url": f.get("app_url", "").strip()}
         problems = []
+        if values["app_url"] and not notify.URL_RE.match(values["app_url"]):
+            problems.append("The address of Bambu Monitor must start with http:// or https://.")
+            values.pop("app_url")
+        for key, what in (("pushover_token", "API token"), ("pushover_user", "user key")):
+            text = f.get(key, "").strip()
+            if f.get("clear_pushover"):
+                values[key] = ""
+            elif text and not notify.PUSHOVER_KEY_RE.match(text):
+                problems.append(f"That is not a Pushover {what}: it has 30 letters and digits.")
+            elif text:
+                values[key] = text
         if url and not notify.URL_RE.match(url):
             problems.append("The ntfy URL must start with http:// or https:// (e.g. https://ntfy.sh).")
             values.pop("ntfy_url")
@@ -1335,7 +1346,7 @@ def settings():
             values["ntfy_token"] = ""   # never send the stored token to another server
             problems.append("The ntfy server changed, so the access token was cleared. Enter it again if the new "
                             "server needs one.")
-        for key in (*notify.KINDS.values(), timelapse.ENABLED, timelapse.DELETE_REMOTE, timelapse.MODELS):
+        for key in (*notify.KINDS.values(), "pushover_photo", "pushover_loud", timelapse.ENABLED, timelapse.DELETE_REMOTE, timelapse.MODELS):
             values[key] = "1" if f.get(key) else "0"
         values[videos.FAILED_DAYS] = str(videos.failed_days({videos.FAILED_DAYS: f.get(videos.FAILED_DAYS)}))
         notify.save_settings(db, values)
@@ -1345,8 +1356,13 @@ def settings():
         flash("Settings saved.",
               "warn" if problems else "ok")
         return redirect(url_for("settings"))
-    public = {k: v for k, v in cfg.items() if k != "ntfy_token"}
+    public = {k: v for k, v in cfg.items() if k not in notify.SECRETS}
     public["has_token"] = bool(cfg.get("ntfy_token"))
+    public["has_pushover"] = [bool(cfg.get(k)) for k in ("pushover_token", "pushover_user")]
+    public["can_notify"] = notify.configured(cfg)
+    public.setdefault("pushover_photo", "1")
+    if "app_url" not in cfg and request.host.split(":")[0] not in ("localhost", "127.0.0.1"):
+        public["app_url"] = request.url_root.rstrip("/")   # a suggestion: the address in the browser now
     public[timelapse.ENABLED] = "1" if timelapse.enabled(cfg) else "0"
     public[timelapse.MODELS] = "1" if timelapse.models_enabled(cfg) else "0"
     left = housekeeping.leftovers(db)
@@ -1375,11 +1391,14 @@ def settings_backup():
 @app.route("/settings/test", methods=["POST"])
 def settings_test():
     cfg = notify.load_settings(get_db())
-    try:
-        notify.post(cfg, "Bambu Monitor: test notification", "Notifications are arriving.", tags=["tada"])
-        flash("Test notification sent.", "ok")
-    except notify.NotifyError as e:
-        flash(str(e), "warn")
+    if not notify.configured(cfg):
+        flash("Set up ntfy or Pushover first.", "warn")
+    for name, send in notify.services(cfg).items():
+        try:
+            send(cfg, "Bambu Monitor: test notification", "Notifications are arriving.", tags=["tada"], path="/")
+            flash(f"Test notification sent to {name}.", "ok")
+        except notify.NotifyError as e:
+            flash(str(e), "warn")
     return redirect(url_for("settings"))
 
 
