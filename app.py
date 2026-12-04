@@ -1346,6 +1346,7 @@ def settings():
             values["ntfy_token"] = ""   # never send the stored token to another server
             problems.append("The ntfy server changed, so the access token was cleared. Enter it again if the new "
                             "server needs one.")
+        values["low_percent"] = str(notify.low_percent({"low_percent": f.get("low_percent")}))
         for key in (*notify.KINDS.values(), "pushover_photo", "pushover_loud", timelapse.ENABLED, timelapse.DELETE_REMOTE, timelapse.MODELS):
             values[key] = "1" if f.get(key) else "0"
         values[videos.FAILED_DAYS] = str(videos.failed_days({videos.FAILED_DAYS: f.get(videos.FAILED_DAYS)}))
@@ -1360,6 +1361,7 @@ def settings():
     public["has_token"] = bool(cfg.get("ntfy_token"))
     public["has_pushover"] = [bool(cfg.get(k)) for k in ("pushover_token", "pushover_user")]
     public["can_notify"] = notify.configured(cfg)
+    public["low_percent"] = notify.low_percent(cfg)
     public.setdefault("pushover_photo", "1")
     if "app_url" not in cfg and request.host.split(":")[0] not in ("localhost", "127.0.0.1"):
         public["app_url"] = request.url_root.rstrip("/")   # a suggestion: the address in the browser now
@@ -1416,9 +1418,14 @@ def api_live():
     except Exception:
         data = {"available": False, "printers": []}
     db = get_db()
+    names = filament_names(db)
+    low = notify.low_percent(notify.load_settings(db))
     for p in data.get("printers") or []:
         if not isinstance(p, dict):
             continue
+        for s in [s for unit in p.get("ams") or [] for s in unit.get("slots") or []]:
+            s["name"] = s.get("name") or names.get(s.get("filament"))
+            s["low"] = s.get("remain") is not None and s["remain"] <= low
         if p.get("ams"):
             p["ams_history"] = ams_history(p.get("printer_id"))
         # image next to the status card: the print's cover (and whether it is an own photo), else the printer photo
@@ -1426,8 +1433,8 @@ def api_live():
         if p.get("print_id"):
             p["view"] = layer_view(db, p["print_id"])
             tray = p.get("tray")
-            if p["view"] and tray and not tray.get("name"):   # not a Bambu spool: only the sliced file has its name
-                tray["name"] = slicer.filament_names(os.path.join(UPLOAD_DIR, p["view"]["file"])).get(tray.get("filament"))
+            if tray and not tray.get("name"):
+                tray["name"] = names.get(tray.get("filament"))
             row = db.execute(f"SELECT {COVER_SQL} AS cover, {OWN_COVER_SQL} AS own FROM prints p WHERE p.id = ?",
                              (p["print_id"],)).fetchone()
             if row and row["cover"]:
@@ -1440,6 +1447,15 @@ def api_live():
         p["camera_off"] = route == bambu_models.RTSPS and p.pop("liveview_off", None) is True
         p["model"] = pr["bambu_model"] if pr else None
     return jsonify(data)
+
+
+def filament_names(db):
+    """{filament id: name} from the newest sliced files: the printer only knows the ids of other brands' spools."""
+    names = {}
+    for f in db.execute("SELECT stored_name FROM files WHERE kind = 'model' AND stored_name LIKE '%.3mf' ORDER BY id DESC LIMIT 20"):
+        for number, name in slicer.filament_names(os.path.join(UPLOAD_DIR, f["stored_name"])).items():
+            names.setdefault(number, name)
+    return names
 
 
 def ams_history(printer_id, hours=24):

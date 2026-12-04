@@ -119,17 +119,27 @@ def _num(value, cast=float):
 
 
 def ams_units(state):
-    """Humidity and temperature per AMS unit. Only newer firmware sends humidity_pct (humidity_raw);
+    """Humidity, temperature and slots per AMS unit. Only newer firmware sends humidity_pct (humidity_raw);
     humidity_level is Bambu's level 1–5."""
     units = []
     for unit in bambu_status.ams_list(state):
         if unit.get("id") is None:
             continue
-        u = {"id": str(unit["id"]), "name": bambu_status.ams_name(unit["id"]), "humidity_pct": _num(unit.get("humidity_raw")),
-             "humidity_level": _num(unit.get("humidity"), int), "temp": _num(unit.get("temp"))}
-        if any(u[k] is not None for k in ("humidity_pct", "humidity_level", "temp")):
+        zones = unit.get("zone_info")   # the AMS 3H and 3P give their climate per zone
+        air = zones[0] if isinstance(zones, list) and zones and isinstance(zones[0], dict) else unit
+        u = {"id": str(unit["id"]), "name": bambu_status.ams_name(unit["id"]), "humidity_pct": _num(air.get("humidity_raw")),
+             "humidity_level": _num(air.get("humidity"), int), "temp": _num(air.get("temp")),
+             "slots": [bambu_status.slot(t) for t in bambu_status.trays(unit)]}
+        if u["slots"] or has_reading(u):
             units.append(u)
+    external = bambu_status.external_slots(state)
+    if external:
+        units.append({"id": "external", "name": "External", "humidity_pct": None, "humidity_level": None, "temp": None, "slots": external})
     return units
+
+
+def has_reading(unit):
+    return any(unit[k] is not None for k in ("humidity_pct", "humidity_level", "temp"))
 
 
 @contextmanager
@@ -551,7 +561,7 @@ class PrinterTracker:
         log.warning("printer %s: print %s had no end, marked as 'unknown'", self.printer_id, print_id)
 
     def _record_ams(self):
-        units = ams_units(self.state)
+        units = [u for u in ams_units(self.state) if has_reading(u)]
         now = self.clock()
         unknown = [u["id"] for u in units if u["id"] not in self.ams_saved]
         if unknown:   # first message after a (re)start: last reading per unit from the database
@@ -578,6 +588,18 @@ class PrinterTracker:
         db.execute("DELETE FROM print_ams WHERE print_id = ?", (print_id,))
         db.executemany("INSERT INTO print_ams (print_id, ams_id, tray_id, tray_type, tray_color) VALUES (?,?,?,?,?)",
                        [(print_id, *s) for s in slots])
+
+    def spools(self):
+        """{chip number: (text, % left)} of the spools in the AMS whose remaining amount is known."""
+        out = {}
+        with self.lock:
+            for unit in bambu_status.ams_list(self.state):
+                for tray in bambu_status.trays(unit):
+                    s, number = bambu_status.slot(tray), bambu_status.spool_id(tray)
+                    if number and s.get("remain") is not None:
+                        out[number] = (f"{bambu_status.ams_name(unit.get('id'))} slot {s['slot']}: "
+                                       f"{' '.join(filter(None, (s['name'] or s['type'], s['color_name'])))}, {s['remain']}% left", s["remain"])
+        return out
 
     # ---------- live status ----------
 
@@ -851,6 +873,28 @@ class Supervisor:
             maintenance.check_and_notify(self.db_path, self.notifier.deliver)
         except Exception:
             log.exception("checking maintenance failed")
+        try:
+            self.check_spools()
+        except Exception:
+            log.exception("checking the filament failed")
+
+    def check_spools(self):
+        """One message when a spool runs low; a spool that is refilled can be reported again."""
+        cfg = self.notifier.settings()
+        if not notify.enabled(cfg, "filament"):
+            return
+        limit = notify.low_percent(cfg)
+        for tracker in list(self.trackers.values()):
+            spools = tracker.spools()
+            low = {f"low_spool_{n}": text for n, (text, remain) in spools.items() if remain <= limit}
+            new = {key: text for key, text in low.items() if cfg.get(key) != "1"}
+            values = {key: "0" for key in (f"low_spool_{n}" for n in spools) if key not in low and cfg.get(key) == "1"}
+            if new and self.notifier.deliver("filament", f"Filament low: {tracker.printer_name}", "\n".join(new.values()),
+                                             tags=["warning"], path="/"):
+                values.update(dict.fromkeys(new, "1"))
+            if values:
+                with connect_db(self.db_path) as db:
+                    notify.save_settings(db, values)
 
     def run(self):
         self.timelapses.start()   # first: removes half-written files of the previous run

@@ -20,9 +20,9 @@ A self-hosted monitor and print log for Bambu Lab printers. It follows your prin
 ## What it does
 
 **While printing**
-- One card per printer: camera, progress, finish time, temperatures, fans, speed, active filament and AMS humidity.
+- One card per printer: camera, progress, finish time, temperatures, fans, speed, AMS humidity, and the filament in every AMS slot with its colour and how much is left.
 - A 3D model next to the camera that grows along with the print, layer by layer.
-- Notifications on your phone through [Pushover](https://pushover.net) (with a camera picture) or [ntfy](https://ntfy.sh): finished, failed, paused, serious warnings, maintenance due.
+- Notifications on your phone through [Pushover](https://pushover.net) (with a camera picture) or [ntfy](https://ntfy.sh): finished, failed, paused, serious warnings, maintenance due, a spool running low.
 
 **For every print**
 - A page is made automatically when a print starts, and closed when it ends, with a photo from the camera.

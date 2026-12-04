@@ -38,7 +38,7 @@ If saving timelapses is all you need, use bambu-timelapse-sync itself: it is a s
 |---|---|---|
 | [ha-bambulab](https://github.com/greghesp/ha-bambulab), by greghesp and contributors | MIT, Copyright (c) 2023 ha-bambulab contributors | Error code texts and stage names (which come from Bambu Lab), what each printer model supports, and the camera protocol on port 6000. Mostly already part of Printvault. |
 | [open-bamboo-networking](https://github.com/ClusterM/open-bamboo-networking), by ClusterM | AGPL | Its notes on how the printer's internal storage can be read. `internal.py` is a separate implementation; no code was copied. |
-| [Bambu Studio](https://github.com/bambulab/BambuStudio), by Bambu Lab | AGPL | Its source shows what some fields in the printer's reports mean and how to open a file in it. No code was copied. |
+| [Bambu Studio](https://github.com/bambulab/BambuStudio), by Bambu Lab | AGPL | Its source shows what some fields in the printer's reports mean and how to open a file in it. The names and order codes of Bambu's filament colours come from its colour list. No code was copied. |
 | [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) | SIL Open Font License 1.1 | The fonts, in `static/fonts/` |
 
 Bambu Monitor runs on [Flask](https://flask.palletsprojects.com/), [gunicorn](https://gunicorn.org/), [Eclipse Paho](https://eclipse.dev/paho/) and [FFmpeg](https://ffmpeg.org/).

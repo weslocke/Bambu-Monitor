@@ -32,7 +32,9 @@
       <label class="check"><input type="checkbox" name="notify_maintenance" value="1" {% if cfg.notify_maintenance == '1' %}checked{% endif %}> Maintenance due</label>
       <label class="check"><input type="checkbox" name="notify_paused" value="1" {% if cfg.notify_paused == '1' %}checked{% endif %}> Print paused, or a serious printer warning during a print</label>
       <label class="check"><input type="checkbox" name="notify_camera" value="1" {% if cfg.notify_camera == '1' %}checked{% endif %}> LAN Only Liveview is off (some printers forget it after a restart)</label>
+      <label class="check"><input type="checkbox" name="notify_filament" value="1" {% if cfg.notify_filament == '1' %}checked{% endif %}> A spool runs low (spools with Bambu's chip)</label>
     </div>
+    <label>A spool is low at (% left)<input type="number" name="low_percent" min="1" max="99" value="{{ cfg.low_percent }}" required></label>
     <label class="wide">Address of Bambu Monitor<input name="app_url" value="{{ cfg.app_url or '' }}" placeholder="http://192.168.1.10:8100" autocomplete="off"><small>For the link in a message to the print's page. Use an address that works on your phone, or leave it empty for no link.</small></label>
   </fieldset>
   <fieldset class="wide">

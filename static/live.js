@@ -103,10 +103,34 @@
     return d;
   }
   function trayDot(tray) {
-    const dot = el("i", "sw");
-    if (tray.color) dot.style.background = "#" + tray.color;
-    else dot.style.background = "transparent";
+    const dot = el("i", "sw"), c = (tray.colors || [tray.color]).filter(Boolean).map(x => "#" + x);
+    if (c.length > 1) {   // several colours: a gradient, or a slice of each
+      const part = 360 / c.length;
+      dot.style.background = tray.gradient ? `linear-gradient(90deg, ${c.join(", ")})`
+        : `conic-gradient(${c.map((x, i) => `${x} ${i * part}deg ${(i + 1) * part}deg`).join(", ")})`;
+    } else dot.style.background = c[0] || "transparent";
     return dot;
+  }
+  function slotList(slots) {
+    const list = el("ul", "slots");
+    for (const s of slots) {
+      const li = el("li", s.type ? (s.low ? "low" : "") : "none"), text = el("div"), name = s.name || s.type;
+      text.append(el("span", "what", name ? name.replace(/ \(.*\)$/, "") : "Empty"));
+      if (s.color_name) text.append(el("span", "sr", s.color_name));
+      if (s.remain != null) {
+        const left = el("small", "left num");
+        if (s.low) left.append(icon("alert", "bico"), el("span", "sr", "Low: "));
+        left.append(`${s.remain}%`);
+        text.append(left);
+      }
+      if (s.slot != null) li.append(el("b", "num", String(s.slot)));
+      li.append(trayDot(s), text);
+      // not a title: the browser closes that each time the card is renewed
+      if (name) li.dataset.tip = [name, s.color_name, s.remain != null && `${s.remain}% left${s.grams != null ? ` (${s.grams} g)` : ""}`]
+        .filter(Boolean).join("\n");
+      list.append(li);
+    }
+    return list;
   }
   function infoRow(p) {
     const row = el("div", "inforow");
@@ -161,6 +185,12 @@
     for (const u of ams) {
       const row = el("div", "amsrow");
       row.append(el("span", "amsname", u.name));
+      if (u.id === "external") {
+        row.classList.add("ext");
+        row.append(slotList(u.slots), el("span", null, "As set on the printer"));
+        list.append(row);
+        continue;
+      }
       const hum = u.humidity_pct != null ? `${fmt(u.humidity_pct)}%` : (u.humidity_level != null ? `level ${u.humidity_level}` : "–");
       const h = el("span", "num");
       h.append(icon("drop"), el("span", "sr", "Humidity "), hum);
@@ -170,6 +200,9 @@
       const useLevel = u.humidity_pct == null;
       row.append(h, t, spark(hist.map(r => useLevel ? r[2] : r[1]).filter(v => v != null),
                              `Humidity, last 24 hours (${useLevel ? "level" : "%"})`));
+      const n = (u.slots || []).length;
+      if (n) row.append(slotList(u.slots));
+      row.style.flex = `${Math.max(n, 2)} 1 ${Math.max(n * 118 + 14, 250)}px`;   // as wide as its slots: small units share a line
       list.append(row);
     }
     return list;
@@ -414,8 +447,10 @@
                  stat(dur(p.remaining_min), "left"),
                  stat(PV.endClock(p.remaining_min) || "–", "done at"));
     for (const part of [progress(p.percent), stats, hmsList(p), infoRow(p)]) if (part) job.append(part);
-    for (const part of [temps(p), amsList(p)]) if (part) machine.append(part);
+    const t = temps(p), ams = amsList(p);
+    if (t) machine.append(t);
     body.append(job, machine);
+    if (ams) body.append(ams);
     return body;
   }
   function idleCard(p, item) {

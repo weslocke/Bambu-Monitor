@@ -19,7 +19,8 @@ log = logging.getLogger("bambu_monitor.notify")
 
 # kind of notification -> setting that turns it on/off
 KINDS = {"finish": "notify_finish", "failed": "notify_failed", "maintenance": "notify_maintenance",
-         "paused": "notify_paused", "camera": "notify_camera"}
+         "paused": "notify_paused", "camera": "notify_camera", "filament": "notify_filament"}
+LOW_PERCENT = 10   # a spool with this much left, or less, is low
 TOPIC_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 PUSHOVER_URL = "https://api.pushover.net/1/messages.json"
 PUSHOVER_KEY_RE = re.compile(r"^[A-Za-z0-9]{30}$")   # application tokens and user keys alike
@@ -55,6 +56,13 @@ def load_settings(db):
 def save_settings(db, values):
     db.executemany("INSERT INTO settings (key, value) VALUES (?, ?) "
                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value", list(values.items()))
+
+
+def low_percent(cfg):
+    try:
+        return min(99, max(1, int(cfg["low_percent"])))
+    except (KeyError, TypeError, ValueError):
+        return LOW_PERCENT
 
 
 def services(cfg):

@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
-COPY bambu_errors_data.json .
+COPY bambu_errors_data.json bambu_colors_data.json ./
 COPY templates templates
 COPY static static
 ENV DATA_DIR=/data

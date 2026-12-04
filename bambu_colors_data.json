@@ -1,0 +1,440 @@
+{
+"GFA00": {
+"000000FF": "Black (10101)",
+"0056B8FF": "Cobalt Blue (10604)",
+"0086D6FF": "Cyan (10603)",
+"00AE42FF": "Bambu Green (10501)",
+"00B1B7FF": "Turquoise (10605)",
+"0A2989FF": "Blue (10601)",
+"307FE2FF-54FF9BFF": "Ocean to Meadow (10902)",
+"3F8E43FF": "Mistletoe Green (10502)",
+"482960FF": "Indigo Purple (10701)",
+"4EC939FF-B6FF43FF": "Mint Lime (10904)",
+"545454FF": "Dark Gray (10105)",
+"5B6579FF": "Blue Gray (10602)",
+"5E43B7FF": "Purple (10700)",
+"6F5034FF": "Cocoa Brown (10802)",
+"6FCAEFFF-8573DDFF": "Blueberry Bubblegum (10905)",
+"847D48FF": "Bronze (10801)",
+"8E9089FF": "Gray (10103)",
+"8EC9E9FF-E7C1D5FF": "Cotton Candy Cloud (10907)",
+"9CDBD9FF-FFFFFFFF": "Arctic Whisper (10900)",
+"9D2235FF": "Maroon Red (10205)",
+"9D432CFF": "Brown (10800)",
+"A6A9AAFF": "Silver (10102)",
+"BECF00FF": "Bright Green (10503)",
+"C12E1FFF": "Red (10200)",
+"CE4406FF-ED9558FF": "Dusk Glare (10906)",
+"D1D3D5FF": "Light Gray (10104)",
+"E4505AFF-F78F77FF": "Pink Citrus (10903)",
+"E4BD68FF": "Gold (10401)",
+"E94B3CFF-FFFFFFFF": "Solar Breeze (10901)",
+"EC008CFF": "Magenta (10202)",
+"F4EE2AFF": "Yellow (10400)",
+"F5547CFF": "Hot Pink (10204)",
+"F55A74FF": "Pink (10203)",
+"F7E6DEFF": "Beige (10201)",
+"FEC600FF": "Sunflower Yellow (10402)",
+"FF6A13FF": "Orange (10300)",
+"FF9016FF": "Pumpkin Orange (10301)",
+"FFFFFFFF": "Jade White (10100)"
+},
+"GFA01": {
+"000000FF": "Charcoal (11101)",
+"0078BFFF": "Marine Blue (11600)",
+"042F56FF": "Dark Blue (11602)",
+"4D3324FF": "Dark Chocolate (11802)",
+"56B7E6FF": "Sky Blue (11603)",
+"61C680FF": "Grass Green (11500)",
+"68724DFF": "Dark Green (11501)",
+"757575FF": "Nardo Gray (11104)",
+"7D6556FF": "Dark Brown (11801)",
+"950051FF": "Plum (11204)",
+"9B9EA0FF": "Ash Gray (11102)",
+"A3D8E1FF": "Ice Blue (11601)",
+"AE835BFF": "Caramel (11803)",
+"AE96D4FF": "Lilac Purple (11700)",
+"B15533FF": "Terracotta (11203)",
+"BB3D43FF": "Dark Red (11202)",
+"C2E189FF": "Apple Green (11502)",
+"CBC6B8FF": "Bone White (11103)",
+"D3B7A7FF": "Latte Brown (11800)",
+"DE4343FF": "Scarlet Red (11200)",
+"E8AFCFFF": "Sakura Pink (11201)",
+"E8DBB7FF": "Desert Tan (11401)",
+"F7D959FF": "Lemon Yellow (11400)",
+"F99963FF": "Mandarin Orange (11300)",
+"FFFFFFFF": "Ivory White (11100)"
+},
+"GFA02": {
+"1D7C6AFF": "Oxide Green Metallic (13500)",
+"39699EFF": "Cobalt Blue Metallic (13600)",
+"43403DFF": "Iron Gray Metallic (13100)",
+"AA6443FF": "Copper Brown Metallic (13800)",
+"B39B84FF": "Iridium Gold Metallic (13400)"
+},
+"GFA05": {
+"000000FF-00629BFF": "Phantom Blue (13916)",
+"000000FF-A34342FF": "Velvet Eclipse (Black-Red) (13905)",
+"0047BBFF-7D1B49FF": "Midnight Blaze (13902)",
+"0047BBFF-BB22A3FF": "Neon City (13903)",
+"006EC9FF-7F3696FF": "Aurora Purple (13909)",
+"00918BFF-F772A4FF": "South Beach (13906)",
+"147BD1FF": "Blue (13601)",
+"3A913FFF-720062FF": "Mystic Magenta (13913)",
+"418FDEFF-70C884FF": "Blue Hawaii (13904)",
+"4CE4A0FF": "Green (13502)",
+"5E4B3CFF": "Copper (13300)",
+"6CD4BCFF-A66EB9FF-D87694FF-EC984CFF": "Dawn Radiance (13912)",
+"854CE4FF": "Purple (13701)",
+"C16784FF-FF9425FF": "Gilded Rose (13901)",
+"E5B03DFF": "Gold (13401)",
+"EAECEBFF": "Silver (13104)",
+"EEB1C1FF": "Pink (13202)",
+"FFFFFFFF": "White (13105)"
+},
+"GFA06": {
+"008BDAFF": "Blue (13604)",
+"018814FF": "Candy Green (13506)",
+"5F6367FF": "Titan Gray (13108)",
+"8671CBFF": "Purple (13702)",
+"96DCB9FF": "Mint (13507)",
+"A8C6EEFF": "Baby Blue (13603)",
+"BA9594FF": "Rose Gold (13206)",
+"C8C8C8FF": "Silver (13109)",
+"D02727FF": "Candy Red (13205)",
+"F3CFB2FF": "Champagne (13404)",
+"F4A925FF": "Gold (13405)",
+"F7ADA6FF": "Pink (13207)",
+"FFFFFFFF": "White (13110)"
+},
+"GFA07": {
+"AD4E38FF": "Red Granite (13201)",
+"F7F3F0FF": "White Marble (13103)"
+},
+"GFA08": {
+"2D2B28FF": "Onyx Black Sparkle (13101)",
+"3F5443FF": "Alpine Green Sparkle (13501)",
+"483D8BFF": "Royal Purple Sparkle (13700)",
+"792B36FF": "Crimson Red Sparkle (13200)",
+"8E9089FF": "Slate Gray Sparkle (13102)",
+"CEA629FF": "Classic Gold Sparkle (13402)"
+},
+"GFA09": {
+"00482BFF": "Pine Green (12500)",
+"0085ADFF": "Light Blue (12600)",
+"25282AFF": "Black (12101)",
+"515A6CFF": "Gray (12102)",
+"6667ABFF": "Lavender Blue (12700)",
+"898D8DFF": "Silver (12103)",
+"DD3C22FF": "Vermilion Red (12200)",
+"F9F7F4FF": "White (12100)",
+"FEDB00FF": "Yellow (12400)",
+"FF7F41FF": "Orange (12300)"
+},
+"GFA10": {
+"000000FF": "Black (12104)",
+"009BD8FF": "Cyan (12601)",
+"959698FF": "Silver (12106)",
+"AFB1AEFF": "Gray (12105)",
+"DC3A27FF": "Orange (12301)",
+"F4D53FFF": "Yellow (12401)",
+"FFFFFFFF": "White (12107)"
+},
+"GFA11": {
+"000000FF": "Black (14103)",
+"CDCECAFF": "Gray (14104)",
+"FFFFFFFF": "White (14102)"
+},
+"GFA12": {
+"7AC0E9FF": "Glow Blue (15600)",
+"A1FFACFF": "Glow Green (15500)",
+"F17B8FFF": "Glow Pink (15200)",
+"F8FF80FF": "Glow Yellow (15400)",
+"FF9D5BFF": "Glow Orange (15300)"
+},
+"GFA13": {
+"FFFFFFFF": "UV Color Changing - White to Coral (15100)"
+},
+"GFA15": {
+"3B665EFF": "Green (13503)",
+"424379FF": "Nebulae (13504)",
+"594177FF": "Purple (13602)",
+"684A43FF": "Brown (13203)"
+},
+"GFA16": {
+"4C241CFF": "Rosewood (13204)",
+"4F3F24FF": "Black Walnut (13107)",
+"918669FF": "Classic Birch (13505)",
+"995F11FF": "Clay Brown (13801)",
+"C98935FF": "Ochre Yellow (13403)",
+"D6CCA3FF": "White Oak (13106)"
+},
+"GFA17": {
+"0047BB80": "Blue (13611)",
+"009FA180": "Teal (13612)",
+"8344B080": "Purple (13710)",
+"96D8AF80": "Light Jade (13510)",
+"B5001180": "Red (13210)",
+"B8ACD680": "Lavender (13711)",
+"B8CDE980": "Ice Blue (13610)",
+"F5B6CD80": "Cherry Pink (13211)",
+"F5DBAB80": "Mellow Yellow (13410)",
+"F74E0280": "Orange (13301)"
+},
+"GFA18": {
+"000000FF": "Black (16100)",
+"004EA8FF": "Blue (16601)",
+"00BB31FF": "Green (16501)",
+"4DAFDAFF": "Cyan (16600)",
+"745335FF": "Cocoa Brown (16800)",
+"8C8B8CFF": "Dark Gray (16102)",
+"999D9DFF": "Gray (16101)",
+"C6001AFF": "Red (16200)",
+"ECC3B2FF": "Matte Beige (16700)",
+"EFE255FF": "Yellow (16400)",
+"FF671FFF": "Orange (16301)",
+"FFB549FF": "Sunflower Yellow (16401)",
+"FFFFFFFF": "White (16103)"
+},
+"GFA19": {
+"000000FF": "Absolute Black (17101)",
+"A4DBE8FF": "Baby Blue (17600)",
+"F7CED7FF": "Milky Pink (17200)",
+"FFB673FF": "Apricot (17300)",
+"FFFFFFFF": "Pure White (17100)"
+},
+"GFA20": {
+"000000FF": "Key (18101)",
+"0090DAFF": "Cyan (18600)",
+"E24585FF": "Magenta (18200)",
+"FCE300FF": "Yellow (18400)",
+"FFFFFFFF": "White (18100)"
+},
+"GFA50": {
+"000000FF": "Black (14100)",
+"2842ADFF": "Royal Blue (14601)",
+"4D5054FF": "Lava Gray (14101)",
+"5C9748FF": "Matcha Green (14500)",
+"69398EFF": "Iris Purple (14700)",
+"6E88BCFF": "Jeans Blue (14600)",
+"951E23FF": "Burgundy Red (14200)"
+},
+"GFB00": {
+"000000FF": "Black (40101)",
+"00AE42FF": "Bambu Green (40500)",
+"0A2CA5FF": "Blue (40600)",
+"0C2340FF": "Navy Blue (40602)",
+"489FDFFF": "Azure (40601)",
+"7248BDFF": "Lavender (40701)",
+"789D4AFF": "Olive (40502)",
+"7AE1BFFF": "Mint (40501)",
+"87909AFF": "Silver (40102)",
+"AF1685FF": "Purple (40700)",
+"D32941FF": "Red (40200)",
+"DFD1A7FF": "Beige (40401)",
+"FCE900FF": "Yellow (40400)",
+"FF6A13FF": "Orange (40300)",
+"FFC72CFF": "Tangerine Yellow (40402)",
+"FFFFFFFF": "White (40100)"
+},
+"GFB01": {
+"000000FF": "Black (45101)",
+"00A6A0FF": "Green (45500)",
+"2140B4FF": "Blue (45600)",
+"8A949EFF": "Gray (45102)",
+"E02928FF": "Red (45200)",
+"FFFAF2FF": "White (45100)"
+},
+"GFB02": {
+"F5F1DDFF": "White (46100)"
+},
+"GFB50": {
+"000000FF": "Black (41101)",
+"0C3B95FF": "Blue (41600)",
+"61BF36FF": "Green (41500)",
+"C6C6C6FF": "Gray (41102)",
+"E83100FF": "Red (41200)",
+"F48438FF": "Orange (41300)",
+"FFE133FF": "Yellow (41400)",
+"FFFFFFFF": "White (41100)"
+},
+"GFB51": {
+"000000FF": "Black (46101)"
+},
+"GFC00": {
+"00000000": "Transparent (60103)",
+"000000FF": "Black (60101)",
+"68686580": "Clear Black (60102)",
+"FFFFFFFF": "White (60100)"
+},
+"GFC01": {
+"000000FF": "Black (63100)",
+"A8A8AAFF": "Gray (63102)",
+"FFFFFFFF": "White (63101)"
+},
+"GFG00": {
+"000000FF": "Black (30105)",
+"001489FF": "Reflex Blue (30603)",
+"0086D6FF": "Navy Blue (30604)",
+"009639FF": "Green (30502)",
+"034638FF": "Pine Green (30503)",
+"4F2C1DFF": "Dark Brown (30800)",
+"688197FF": "Misty Blue (30108)",
+"7F7E83FF": "Gray (30107)",
+"8A75D1FF": "Purple (30701)",
+"97D700FF": "Bright Green (30504)",
+"D6001CFF": "Red (30201)",
+"DBC8B6FF": "Dark Beige (30403)",
+"F277C6FF": "Hot Pink (30702)",
+"FCE300FF": "Yellow (30402)",
+"FF671FFF": "Orange (30301)",
+"FFB81CFF": "Sunflower Yellow (30404)",
+"FFFFFFFF": "White (30106)"
+},
+"GFG01": {
+"00000000": "Clear (32101)",
+"61B0FF80": "Translucent Light Blue (32600)",
+"748C4580": "Translucent Olive (32500)",
+"77EDD780": "Translucent Teal (32501)",
+"8E8E8E80": "Translucent Gray (32100)",
+"C9A38180": "Translucent Brown (32800)",
+"D6ABFF80": "Translucent Purple (32700)",
+"F9C1BD80": "Translucent Pink (32200)",
+"FF911A80": "Translucent Orange (32300)"
+},
+"GFG02": {
+"000000FF": "Black (33102)",
+"002E96FF": "Blue (33600)",
+"00AE42FF": "Green (33500)",
+"1F79E5FF": "Lake Blue (33601)",
+"39541AFF": "Forest Green (33502)",
+"515151FF": "Dark Gray (33103)",
+"6EE53CFF": "Lime Green (33501)",
+"875718FF": "Peanut Brown (33801)",
+"ADB1B2FF": "Gray (33101)",
+"BC0900FF": "Red (33200)",
+"F75403FF": "Orange (33300)",
+"F9DFB9FF": "Cream (33401)",
+"FFD00BFF": "Yellow (33400)",
+"FFFFFFFF": "White (33100)"
+},
+"GFG03": {
+"000000FF": "Black (35101)",
+"003087FF": "Dark Blue (35602)",
+"00A9E0FF": "Cyan (35601)",
+"00C7B1FF": "Turquoise (35603)",
+"7F7E83FF": "Gray (35102)",
+"A7A4E0FF": "Violet (35702)",
+"B9D9EBFF": "Baby Blue (35600)",
+"BCE194FF": "Avocado Green (35501)",
+"BF9474FF": "Caramel (35801)",
+"C0DF16FF": "Lime (35500)",
+"D6001CFF": "Red (35200)",
+"EF4A81FF": "Hot Pink (35703)",
+"F0BDA5FF": "Rose Beige (35701)",
+"FABBCBFF": "Pink (35700)",
+"FF671FFF": "Orange (35300)",
+"FFD100FF": "Yellow (35400)",
+"FFFFFFFF": "White (35100)"
+},
+"GFG50": {
+"000000FF": "Black (31100)",
+"16B08EFF": "Malachite Green (31500)",
+"324585FF": "Indigo Blue (31600)",
+"565656FF": "Titan Gray (31101)",
+"583061FF": "Violet Purple (31700)",
+"9F332AFF": "Brick Red (31200)"
+},
+"GFN04": {
+"000000FF": "Black (70100)"
+},
+"GFN05": {
+"000000FF": "Black (72100)"
+},
+"GFN06": {
+"000000FF": "Black (73100)"
+},
+"GFN08": {
+"000000FF": "Black (72104)",
+"353533FF": "Gray (72103)",
+"5B492FFF": "Brown (72800)",
+"75AED8FF": "Blue (72600)",
+"C5ED48FF": "Lime (72500)",
+"EAEAE4FF": "White (72102)",
+"FF4800FF": "Orange (72200)",
+"FFCE00FF": "Yellow (72400)"
+},
+"GFS02": {
+"FFFFFFFF": "White (65104)"
+},
+"GFS03": {
+"C0DF16FF": "Green (65500)"
+},
+"GFS04": {
+"F0F1A880": "Clear (66400)"
+},
+"GFS05": {
+"00000000": "Nature (65102)",
+"000000FF": "Black (65103)"
+},
+"GFS06": {
+"FFFFFFFF": "White (66100)"
+},
+"GFT01": {
+"000000FF": "Black (71100)"
+},
+"GFT02": {
+"000000FF": "Black (76100)"
+},
+"GFU00": {
+"0072CEFF": "Blue (51600)",
+"101820FF": "Black (51100)",
+"898D8DFF": "Gray (51101)",
+"C8102EFF": "Red (51200)",
+"F3E600FF": "Yellow (51400)",
+"FFFFFFFF": "White (51102)"
+},
+"GFU01": {
+"000000FF": "Black (50101)",
+"FFFFFFFF": "White (50100)"
+},
+"GFU02": {
+"000000FF": "Black (53101)",
+"5898DDFF": "Blue (53600)",
+"90FF1AFF": "Neon Green (53500)",
+"939393FF": "Gray (53102)",
+"ED0000FF": "Red (53200)",
+"F9EF41FF": "Yellow (53400)",
+"FFFFFFFF": "White (53100)"
+},
+"GFU03": {
+"000000FF": "Black (51103)",
+"40B6E4FF-FFFFFFFF": "Frozen (51900)",
+"5C4738FF": "Cocoa Brown (51800)",
+"7EB4E180": "Crystal Blue (51601)",
+"9EA2A2FF": "Quicksilver (51106)",
+"D21B3CFF-F1AAA8FF": "Blaze (51901)",
+"D6ABFF80": "Grape Jelly (51700)",
+"FFFFFFFF": "White (51105)"
+},
+"GFU04": {
+"000000FF": "Black (51107)",
+"C3E2D6FF": "Light Cyan (51500)",
+"CDEA80FF": "Lime Green (51501)",
+"F3CFB2FF": "Rose Beige/Flesh (51201)",
+"F68B1BFF": "Neon Orange (51305)"
+},
+"GFU06": {
+"000000FF": "Black (56100)",
+"00A3E1FF": "Cyan (56600)",
+"617354FF": "Dark Green (56500)",
+"7CCC6CFF": "Grass Green (56501)",
+"AD96DCFF": "Purple (56700)",
+"E4002BFF": "Red (56200)",
+"F1E6B2FF": "Dark Ivory (56401)",
+"FABBCBFF": "Pink (56701)",
+"FBDB65FF": "Lemon Yellow (56400)",
+"FFA06AFF": "Mandarin Orange (56300)"
+}
+}

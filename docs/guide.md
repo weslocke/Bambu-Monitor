@@ -26,6 +26,8 @@ Messages can go to ntfy, to Pushover, or to both. Set them up under **Settings**
 - **[ntfy](https://ntfy.sh):** install the app, think of a long topic name that nobody can guess, and subscribe to it. Fill in the same topic in Bambu Monitor. On the public ntfy.sh server anyone who knows the topic can read along.
 - **[Pushover](https://pushover.net):** [make an application](https://pushover.net/apps/build) there, with [this icon](../static/pushover-icon.png) if you like, and fill in its API token and your user key. Messages about prints come with a picture from the camera, which you can switch off. During your quiet hours they make no sound, unless you allow that for failed and paused prints.
 
+**A spool runs low** gives one message per spool, at the percentage you set. The printer only knows how much is left on spools with Bambu's chip. An external spool is shown as it was set on the printer, which cannot tell whether it is really there.
+
 With **Address of Bambu Monitor** filled in, a message links to the print's page. Use an address that works on your phone.
 
 ## When something does not work

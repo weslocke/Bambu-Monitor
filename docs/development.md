@@ -39,4 +39,5 @@ GitHub Actions (`.github/workflows/tests.yml`) and Forgejo Actions (`.forgejo/wo
 - Front end: plain HTML, CSS and JavaScript in `templates/` and `static/`; the 3D view is `gcode.js` (reads the file) and `layers.js` (draws it); own inline SVG icons in `icons.py`; Inter and JetBrains Mono self-hosted in `static/fonts/`.
 - Accessibility: a status is always an icon plus a word, never colour alone; visible focus; text contrast at least 4.5:1, form field borders at least 3:1; the chart colours are checked for colour blindness and have direct labels and a table.
 - The raw report fields are translated in `bambu_status.py`; missing fields must simply drop out.
+- Colour names: `bambu_colors_data.json` is generated from Bambu Studio's list with `python3 scripts/update_bambu_colors.py`.
 - Error texts: `bambu_errors_data.json` is generated from ha-bambulab with `python3 scripts/update_bambu_errors.py` (optionally `--ref <sha>`); own texts and suggested fail reasons are in `bambu_errors.py`.
