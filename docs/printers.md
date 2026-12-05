@@ -8,11 +8,14 @@ Give the printer a fixed address in your router, so it can still be found after 
 
 ### What is sent to the printer
 
-Bambu Monitor reads the printer's status and never sends it commands, so it cannot start, stop or change a print. It also reads the camera and files. The only thing it can change on the printer is to delete a timelapse after saving it, which is off by default.
+Bambu Monitor reads the printer's status, camera and files. It cannot start, stop or change a print. It changes only two things on the printer, and only when you ask:
+
+- On a printer with two cameras (a P3C with a BirdsEye camera), the camera button next to **Live video** chooses which one the printer shows. It sends the same command as Bambu Studio, and the printer has one live view, so Bambu Studio, Bambu Handy and Bambu Monitor's own timelapse see the change too.
+- It can delete a timelapse after saving it, which is off by default.
 
 | Connection | Port | For |
 |---|---|---|
-| MQTT, subscribe only | 8883 | Status |
+| MQTT | 8883 | Status; the camera switch is the only message sent |
 | RTSPS | 322 | Camera of X1, H2 and P2 series and the P3C |
 | TLS | 6000 | Camera of A1 and P1 series; internal storage of the newer models |
 | FTPS | 990 | USB stick or SD card |

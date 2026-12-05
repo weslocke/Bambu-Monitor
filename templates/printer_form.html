@@ -28,7 +28,7 @@
   <label>Details<input name="model" value="{{ pr.model or '' }}" placeholder="e.g. + AMS 2 Pro, 0.4 hardened steel"></label>
   <label class="wide">Notes<textarea name="notes" rows="4" placeholder="Nozzles, purchase date, serial number, upgrades…">{{ pr.notes or '' }}</textarea></label>
   <fieldset class="wide">
-    <legend>{{ icon('link') }}Live connection (Bambu Lab, read-only)</legend>
+    <legend>{{ icon('link') }}Live connection (Bambu Lab)</legend>
     <p class="hint">Bambu Monitor listens in via MQTT and keeps track of prints automatically. Nothing is sent to the printer; cloud mode can stay on. You find the IP and access code on the printer under Settings → Network/WLAN.</p>
     <label>IP address<input name="ip" value="{{ pr.ip or '' }}" placeholder="e.g. 192.0.2.10" inputmode="decimal" autocomplete="off"></label>
     <label>Serial number<input name="serial" value="{{ pr.serial or '' }}" placeholder="e.g. 00M00A000000000" autocomplete="off"></label>

@@ -1,7 +1,7 @@
-"""MQTT listener for Bambu Lab printers (read-only).
+"""MQTT listener for Bambu Lab printers (it only listens, apart from the camera switch).
 
 Connects per printer (with the IP, serial number and access code from the printer settings)
-to mqtts://<ip>:8883, subscribes to device/<serial>/report and never publishes anything.
+to mqtts://<ip>:8883, subscribes to device/<serial>/report. It publishes only the camera switch (PrinterConnection.switch_camera).
 Follows print.gcode_state and keeps the prints in the database up to date. The live status is
 kept in memory and served as JSON at http://<LIVE_HOST>:<LIVE_PORT>/live.
 
@@ -644,6 +644,7 @@ class PrinterTracker:
                 "plate_idx": as_int(s.get("plate_idx")),
                 "plate_cnt": as_int(s.get("plate_cnt")),
                 "liveview_off": bambu_status.liveview_off(s),
+                "cameras": bambu_status.cameras(s),
             }
 
 
@@ -669,7 +670,7 @@ def save_snapshot(db_path, upload_dir, print_id, jpeg, status, when):
 
 
 class PrinterConnection:
-    """One MQTT connection (subscribe only) with automatic reconnects by paho."""
+    """One MQTT connection with automatic reconnects by paho. It only listens, except for switch_camera()."""
 
     def __init__(self, cfg, tracker):
         import paho.mqtt.client as mqtt
@@ -698,6 +699,17 @@ class PrinterConnection:
         self.client.disconnect()
         self.client.loop_stop()
         self.tracker.connected = False
+
+    def switch_camera(self, camera_id):
+        """The one command Bambu Monitor sends: which camera feeds the printer's live view (as Bambu Studio does it).
+        True when it went out; the printer's next report shows the result."""
+        if not self.tracker.connected:
+            return False
+        request = {"camera": {"command": "change_liveview_cam_idx", "sequence_id": str(int(time.time())),
+                              "camera_id": camera_id, "peer_name": "studio", "version": 1}}
+        info = self.client.publish(f"device/{self.cfg['serial']}/request", json.dumps(request), qos=0)
+        log.info("printer %s: live view switched to camera %s", self.cfg["id"], camera_id)
+        return info.rc == 0
 
     def _on_connect(self, client, _u, _flags, reason, _props=None):
         if reason.is_failure:
@@ -878,6 +890,17 @@ class Supervisor:
         except Exception:
             log.exception("checking the filament failed")
 
+    def switch_camera(self, printer_id, camera_id):
+        """Only to a camera the printer itself offers. True when the command went out."""
+        tracker, (_key, conn) = self.trackers.get(printer_id), self.connections.get(printer_id, (None, None))
+        if tracker is None or conn is None:
+            return False
+        with tracker.lock:
+            offered = bambu_status.cameras(tracker.state)
+        if not offered or camera_id not in [c["id"] for c in offered["choices"]]:
+            return False
+        return conn.switch_camera(camera_id)
+
     def check_spools(self):
         """One message when a spool runs low; a spool that is refilled can be reported again."""
         cfg = self.notifier.settings()
@@ -935,19 +958,25 @@ def serve_live(supervisor, host=LIVE_HOST, port=LIVE_PORT):
 
         def do_POST(self):
             """POST /timelapse?printer=<id>[&print=<id>]: look for timelapses on that printer now.
-            POST /check?printer=<id>: try the connections with that printer."""
+            POST /check?printer=<id>: try the connections with that printer.
+            POST /camera?printer=<id>&camera=<id>: show that camera in the printer's live view."""
             url = urllib.parse.urlsplit(self.path)
             args = urllib.parse.parse_qs(url.query)
             try:
                 printer_id = int(args["printer"][0])
                 print_id = int(args["print"][0]) if "print" in args else None
+                camera_id = int(args["camera"][0]) if url.path == "/camera" else None
             except (KeyError, ValueError):
                 printer_id = None
-            if url.path not in ("/timelapse", "/check") or printer_id is None:
+            if url.path not in ("/timelapse", "/check", "/camera") or printer_id is None:
                 self.send_error(404)
                 return
-            answer = ({"checks": supervisor.check(printer_id)} if url.path == "/check" else
-                      {"planned": supervisor.timelapses.nudge(printer_id, delay=0, print_id=print_id)})
+            if url.path == "/camera":
+                answer = {"switched": supervisor.switch_camera(printer_id, camera_id)}
+            elif url.path == "/check":
+                answer = {"checks": supervisor.check(printer_id)}
+            else:
+                answer = {"planned": supervisor.timelapses.nudge(printer_id, delay=0, print_id=print_id)}
             body = json.dumps(answer).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

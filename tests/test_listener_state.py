@@ -152,8 +152,12 @@ class PartialReportsTest(Base):
         self.send(ams={"ams": [{"id": "0", "temp": "30"}]})
         self.assertEqual(a["print"]["ams"]["ams"][0]["temp"], "20")
 
-    def test_listener_never_publishes(self):
-        self.assertNotRegex(Path(ml.__file__).read_text(), r"\.publish\(")
+    def test_listener_only_publishes_the_camera_switch(self):
+        source = Path(ml.__file__).read_text()
+        self.assertEqual(len(re.findall(r"\.publish\(", source)), 1)
+        switch = source[source.index("    def switch_camera(self, camera_id):"):source.index("    def _on_connect(")]
+        self.assertIn(".publish(", switch)
+        self.assertIn('"command": "change_liveview_cam_idx"', switch)
 
 
 class DeletedPrintTest(Base):

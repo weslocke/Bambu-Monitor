@@ -109,6 +109,20 @@ def liveview_off(state):
     return url.strip().lower() == "disable"
 
 
+CAMERA_NAMES = {4: "Main camera", 5: "BirdsEye"}   # as Bambu Studio calls them (LiveviewCameraType)
+
+
+def cameras(state):
+    """{'current': 5, 'choices': [{'id': 4, 'name': 'Main camera'}, …]} when the printer has more than one camera
+    for its live view (a P3C with a BirdsEye camera), else None. Its one stream shows the current camera."""
+    ids = _get(state, "ipcam", "support_liveview_cams")
+    ids = [i for i in (as_int(x) for x in ids) if i is not None] if isinstance(ids, list) else []
+    if len(ids) < 2:
+        return None
+    return {"current": as_int(_get(state, "ipcam", "current_liveview")),
+            "choices": [{"id": i, "name": CAMERA_NAMES.get(i, f"Camera {i}")} for i in ids]}
+
+
 def timelapse_file(state):
     """Name of the newest timelapse the printer says it has written ("" = none yet), None when it does not say."""
     path = _get(state, "device", "cam", "timelapse_path")

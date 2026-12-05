@@ -257,7 +257,40 @@
     tab.title = "Open the live video in a new tab";
     tab.setAttribute("aria-label", "Open the live video in a new tab");
     tab.append(icon("external"));
-    if (hasCamera) ctl.append(vbtn, tab);
+    // A printer with two cameras (a P3C with a BirdsEye camera) shows one of them in its live view
+    const cbtn = el("button", "btn small glass"), clabel = el("span");
+    cbtn.type = "button";
+    cbtn.hidden = true;
+    cbtn.append(icon("camera"), clabel);
+    let cams = null, pending = null, pendingTimer = null;
+    if (hasCamera) ctl.append(vbtn, cbtn, tab);
+    function showCameras() {
+      const other = cams && cams.choices.find(c => c.id !== cams.current);
+      cbtn.hidden = !other || off;
+      if (!other) return;
+      cbtn.disabled = pending != null;
+      clabel.textContent = pending != null ? "Switching…" : other.name;
+      cbtn.title = `Show the ${other.name.toLowerCase()} in the printer's live view (also in Bambu Studio and Handy)`;
+      cbtn.dataset.camera = other.id;
+    }
+    function endPending(text) {
+      clearTimeout(pendingTimer);
+      pending = null;
+      if (text) { msg.textContent = text; msg.hidden = false; setTimeout(() => { if (msg.textContent === text) msg.hidden = !off; }, 6000); }
+      showCameras();
+    }
+    cbtn.addEventListener("click", async () => {
+      const id = Number(cbtn.dataset.camera);
+      pending = id;
+      showCameras();
+      const body = new FormData();
+      body.append("camera", id);
+      let ok = false;
+      try { ok = (await fetch(`/printers/${printerId}/camera/switch`, {method: "POST", body})).ok; } catch (e) { /* below */ }
+      if (!ok) return endPending("The printer could not be asked to switch cameras. Is it connected?");
+      // the printer's next report says whether it switched
+      pendingTimer = setTimeout(() => endPending("The printer did not switch cameras."), 20000);
+    });
     const OFF_TEXT = "LAN Only Liveview is off on the printer. Turn it on at the printer's screen to see the camera.";
     let off = false;
 
@@ -363,11 +396,20 @@
         want = kind ? {kind, url, key} : null;
         apply();
       },
+      setCameras(c) {   // {current, choices} from the printer, or null
+        cams = c || null;
+        if (pending != null && cams && cams.current === pending) {
+          endPending();
+          if (video) startVideo();   // the stream may restart on the printer's side
+        }
+        showCameras();
+      },
       setOff(isOff) {   // the printer reports its camera stream as switched off
         isOff = !!isOff;
         if (isOff === off) return;
         off = isOff;
         vbtn.disabled = tab.hidden = off;
+        showCameras();
         if (off && video) stopVideo();
         msg.textContent = off ? OFF_TEXT : "";
         msg.hidden = !off;
@@ -376,6 +418,7 @@
         document.removeEventListener("visibilitychange", onVisibility);
         clearInterval(timer);
         clearInterval(watch);
+        clearTimeout(pendingTimer);
         video = false;
         img.removeAttribute("src");
       },
@@ -384,6 +427,7 @@
   function chooseMedia(p, media) {
     const active = isActive(p), cam = p.camera && !p.camera_off;
     media.setOff(p.camera_off);
+    media.setCameras(p.cameras);
     if (active && cam && !p.own_cover) media.set("snap", p.printer_id, p.cover || p.printer_photo);
     else if (p.cover) media.set("img", p.cover);
     else if (active && cam) media.set("snap", p.printer_id, p.printer_photo);

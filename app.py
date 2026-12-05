@@ -1003,6 +1003,24 @@ def check_printer(printer_id):
 
 # ---------- Camera ----------
 
+@app.route("/printers/<int:printer_id>/camera/switch", methods=["POST"])
+def switch_camera(printer_id):
+    """Shows another camera in the printer's live view (a P3C with a BirdsEye camera); the listener sends the command."""
+    get_printer(printer_id)
+    try:
+        camera_id = int(request.form.get("camera", ""))
+    except ValueError:
+        abort(400)
+    req = urllib.request.Request(f"{urllib.parse.urljoin(LIVE_URL, 'camera')}?printer={printer_id}&camera={camera_id}",
+                                 data=b"", method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            switched = bool(json.loads(resp.read(4096)).get("switched"))
+    except Exception:
+        switched = False
+    return jsonify({"switched": switched}), 200 if switched else 409, {"Cache-Control": "no-store"}
+
+
 cameras = camera.CameraManager()
 
 # Snapshots are kept ~20 s per printer (a failed attempt too), so that several open tabs

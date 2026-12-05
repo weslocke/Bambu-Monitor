@@ -34,7 +34,7 @@ const printer = state => ({printer_id: 1, printer: "P", connected: true, gcode_s
 const context = {
   document: doc, Image: class {}, navigator: {userAgent: ""}, console,
   fetch: async () => ({ok: true, json: async () => data}),
-  setInterval: () => 1, clearInterval() {}, setTimeout: f => { tick = f; },
+  setInterval: () => 1, clearInterval() {}, setTimeout: f => { tick = f; }, clearTimeout() {},
 };
 context.window = context;
 vm.createContext(context);
