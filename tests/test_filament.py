@@ -165,6 +165,23 @@ class PageTest(unittest.TestCase):
         self.assertIn('title="Dark Gray (10105), White, Red"', cards)
         self.assertIn('<i class="sw" style="background:#545454" title="Dark Gray (10105)"></i>', cards)
 
+    def test_past_prints_keep_the_external_spool(self):
+        def spools(*types):
+            return {"vir_slot": [{"id": str(255 - i), "tray_type": t, "tray_color": "7CCC6CFF", **NO_CHIP} for i, t in enumerate(types)]}
+        one = {**report(tray(0)), **spools("TPU")}
+        self.assertEqual([s[:4] for s in ml.ams_slots(one)], [("0", "0", "PLA", "1A2B3CFF"), ("external", "", "TPU", "7CCC6CFF")])
+        self.assertEqual([s[:3] for s in ml.ams_slots(spools("", "PETG"))], [("external", "2", "PETG")])
+        self.assertEqual(ml.ams_slots({"vt_tray": {"id": "254", "tray_type": "PLA"}})[0][:3], ("external", "", "PLA"))
+        with ml.connect_db(app.DB_PATH) as db:
+            db.execute("INSERT INTO prints (id, name, status) VALUES (1, 'x', 'succeeded')")
+            t = ml.PrinterTracker(1, "p", app.DB_PATH)
+            t.state = one
+            t._save_ams(db, 1)
+        page = self.c.get("/print/1").get_data(as_text=True)
+        self.assertIn('<small class="num">External spool</small><small>Light green</small>', page)
+        self.assertIn('<small class="num">AMS A · slot 1</small>', page)
+        self.assertIn("Light green", self.c.get("/").get_data(as_text=True))
+
 
 if __name__ == "__main__":
     unittest.main()

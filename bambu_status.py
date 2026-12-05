@@ -312,10 +312,15 @@ def slot(tray):
             "grams": grams if grams is not None and grams >= 0 else None}
 
 
-def external_slots(state):
-    """The external spools that have a filament set on the printer; it cannot sense whether one is there."""
+def external_trays(state):
+    """[(number, tray)] of the external spools that have a filament set on the printer; it cannot sense whether one
+    is there. The number counts from 1, and is None when the printer has only one external spool."""
     found = _dict_list(state.get("vir_slot")) or _dict_list([state.get("vt_tray")])   # vt_tray: older firmware
-    return [{**slot(t), "slot": i if len(found) > 1 else None} for i, t in enumerate(found, 1) if t.get("tray_type")]
+    return [(i if len(found) > 1 else None, t) for i, t in enumerate(found, 1) if t.get("tray_type")]
+
+
+def external_slots(state):
+    return [{**slot(t), "slot": n} for n, t in external_trays(state)]
 
 
 def color_name(filament, colors):

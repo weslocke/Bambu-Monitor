@@ -99,15 +99,18 @@ def drop_missing_ams(state):
 
 
 def ams_slots(state):
+    """Rows for print_ams: every AMS slot with filament, then the external spools (ams_id 'external', tray_id
+    their number from 1, or '' when the printer has only one)."""
+    found = [(str(unit.get("id", "")), str(tray.get("id", "")), tray)
+             for unit in bambu_status.ams_list(state) for tray in bambu_status.trays(unit) if tray.get("tray_type")]
+    found += [("external", str(n or ""), tray) for n, tray in bambu_status.external_trays(state)]
     slots = []
-    for unit in bambu_status.ams_list(state):
-        for tray in bambu_status.trays(unit):
-            if tray.get("tray_type"):
-                color = str(tray.get("tray_color") or "")
-                about = bambu_status.slot(tray)
-                slots.append((str(unit.get("id", "")), str(tray.get("id", "")), str(tray["tray_type"])[:40],
-                              color.upper() if re.fullmatch(r"[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", color) else "",
-                              *(str(about[k])[:80] if about.get(k) else None for k in ("filament", "name", "color_name"))))
+    for ams_id, tray_id, tray in found:
+        color = str(tray.get("tray_color") or "")
+        about = bambu_status.slot(tray)
+        slots.append((ams_id, tray_id, str(tray["tray_type"])[:40],
+                      color.upper() if re.fullmatch(r"[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", color) else "",
+                      *(str(about[k])[:80] if about.get(k) else None for k in ("filament", "name", "color_name"))))
     return slots
 
 
