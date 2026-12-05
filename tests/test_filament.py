@@ -37,6 +37,7 @@ class SlotTest(unittest.TestCase):
     def test_colour_names(self):
         self.assertEqual(bs.color_name("GFA00", ["545454FF"]), "Dark Gray (10105)")
         self.assertEqual(bs.color_name("GFL99", ["FFFFFFFF"]), "White")          # another brand
+        self.assertEqual([bs.color_name(None, [c]) for c in ("545454FF", "D1D3D5FF", "7CCC6CFF")], ["Dark gray", "Light gray", "Light green"])
         self.assertEqual(bs.color_name("GFL99", ["FF0000FF", "0000FFFF"]), "Red / Blue")
         self.assertIsNone(bs.color_name("GFL99", []))
         self.assertIsNone(bs.color_name("GFL99", ["nonsense"]))
@@ -143,6 +144,26 @@ class PageTest(unittest.TestCase):
                 mock.patch.object(app.slicer, "filament_names", return_value={"S37": "SUNLU PETG"}):
             got = self.c.get("/api/live").get_json()["printers"][0]["ams"][0]["slots"]
         self.assertEqual([(s["name"], s["low"]) for s in got], [("PLA Basic", True), ("SUNLU PETG", False), (None, False)])
+
+    def test_past_prints_name_their_colours(self):
+        with ml.connect_db(app.DB_PATH) as db:
+            db.execute("INSERT INTO prints (id, name, status) VALUES (1, 'x', 'succeeded')")
+            t = ml.PrinterTracker(1, "p", app.DB_PATH)
+            t.state = report(tray(0, tray_color="545454FF", cols=["545454FF"]),
+                             {"id": "1", "tray_type": "PETG", "tray_info_idx": "S37", "tray_color": "FFFFFFFF", **NO_CHIP})
+            t._save_ams(db, 1)
+            # a print from before the names were saved: only type and colour
+            db.execute("INSERT INTO print_ams (print_id, ams_id, tray_id, tray_type, tray_color) VALUES (1, '0', '2', 'PLA', 'D02020FF')")
+            saved = [tuple(r) for r in db.execute("SELECT tray_id, filament, name, color_name FROM print_ams ORDER BY tray_id")]
+        self.assertEqual(saved, [("0", "GFA00", "PLA Basic", "Dark Gray (10105)"), ("1", "S37", None, "White"),
+                                 ("2", None, None, None)])
+        page = self.c.get("/print/1").get_data(as_text=True)
+        self.assertIn('title="PLA Basic · Dark Gray (10105) · #545454"', page)
+        self.assertIn("<small>Dark Gray (10105)</small>", page)
+        self.assertIn('title="PLA · Red · #d02020"', page)          # nearest plain colour
+        cards = self.c.get("/").get_data(as_text=True)
+        self.assertIn('title="Dark Gray (10105), White, Red"', cards)
+        self.assertIn('<i class="sw" style="background:#545454" title="Dark Gray (10105)"></i>', cards)
 
 
 if __name__ == "__main__":

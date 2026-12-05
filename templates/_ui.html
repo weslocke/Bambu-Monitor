@@ -6,8 +6,9 @@
 
 {% macro swatches(p, limit=4) -%}
 {% set cols = p|swatches %}{% if cols %}
-<span class="swatches" role="img" aria-label="Filament colour{{ 's' if cols|length > 1 }}: {{ cols|join(', ') }}" title="{{ cols|join(', ') }}">
-  {%- for c in cols[:limit] %}<i class="sw" style="background:{{ c }}"></i>{% endfor %}
+{% set names = cols|map(attribute='name')|join(', ') %}
+<span class="swatches" role="img" aria-label="Filament colour{{ 's' if cols|length > 1 }}: {{ names }}" title="{{ names }}">
+  {%- for c in cols[:limit] %}<i class="sw" style="background:{{ c.css }}" title="{{ c.name }}"></i>{% endfor %}
   {%- if cols|length > limit %}<span class="more num">+{{ cols|length - limit }}</span>{% endif %}</span>
 {%- endif %}
 {%- endmacro %}

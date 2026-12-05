@@ -129,7 +129,7 @@ class PartialReportsTest(Base):
         self.assertEqual([(u["id"], u["humidity_level"], u["temp"]) for u in ml.ams_units(self.t.state)],
                          [("0", 4, 25.0), ("1", 3, 24.0)])
         self.send(msg=1, ams={"ams": [{"id": "0", "tray": [{"id": "1", "tray_color": "FFFFFFFF"}]}]})
-        self.assertEqual(ml.ams_slots(self.t.state), [("0", "0", "PLA", "FF0000FF"), ("0", "1", "PETG", "FFFFFFFF"),
+        self.assertEqual([s[:4] for s in ml.ams_slots(self.t.state)], [("0", "0", "PLA", "FF0000FF"), ("0", "1", "PETG", "FFFFFFFF"),
                                                       ("1", "0", "TPU", "0000FFFF")])
         self.send(msg=1, ams={"ams": [{"id": "0", "tray": [{"id": "0"}]}]})          # spool taken out
         self.assertEqual([s[:2] for s in ml.ams_slots(self.t.state)], [("0", "1"), ("1", "0")])

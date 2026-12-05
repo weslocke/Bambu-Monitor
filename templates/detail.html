@@ -203,9 +203,9 @@
 <section class="panel">
   <h2>AMS</h2>
   <ul class="ams">
-    {% for t in ams %}{% set c = t.tray_color|css_color %}
-    <li><i class="sw big" style="background:{{ c or 'transparent' }}"></i>
-      <span><b>{{ t.tray_type or "–" }}</b><small class="num">{{ t.ams_id|ams_name }} · slot {{ t.tray_id|int + 1 }}{% if c %} · {{ c }}{% endif %}</small></span></li>
+    {% for t in ams %}{% set c = t.tray_color|css_color %}{% set cname = t|slot_color_name %}
+    <li title="{{ [t.name or t.tray_type, cname, c]|select|join(' · ') }}"><i class="sw big" style="background:{{ c or 'transparent' }}"></i>
+      <span><b>{{ t.name or t.tray_type or "–" }}</b><small class="num">{{ t.ams_id|ams_name }} · slot {{ t.tray_id|int + 1 }}</small>{% if cname %}<small>{{ cname }}</small>{% endif %}</span></li>
     {% endfor %}
   </ul>
 </section>

@@ -23,9 +23,9 @@ import bambu_errors
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bambu_colors_data.json"), encoding="utf-8") as fh:
     COLOR_NAMES = json.load(fh)   # {filament id: {colour: "Dark Gray (10105)"}}
-PLAIN_COLORS = {"Black": 0x000000, "White": 0xFFFFFF, "Gray": 0x808080, "Light gray": 0xC8C8C8, "Red": 0xD02020, "Orange": 0xFF8000,
+PLAIN_COLORS = {"Black": 0x000000, "White": 0xFFFFFF, "Gray": 0x808080, "Dark gray": 0x505050, "Light gray": 0xC8C8C8, "Red": 0xD02020, "Orange": 0xFF8000,
                 "Yellow": 0xFFE000, "Green": 0x20A040, "Light green": 0x90E080, "Dark green": 0x205030, "Blue": 0x2050D0,
-                "Light blue": 0x80C0F0, "Dark blue": 0x102060, "Purple": 0x8040C0, "Pink": 0xF080B0, "Brown": 0x804820, "Beige": 0xE8D8B8}
+                "Light blue": 0x80C0F0, "Dark blue": 0x102060, "Purple": 0x8040C0, "Pink": 0xF080B0, "Light pink": 0xF8C8D4, "Brown": 0x804820, "Beige": 0xE8D8B8}
 
 # Own texts; take precedence over the generated ones. Otherwise: source (en), then "Stage <code>".
 STAGE_TEXT = {

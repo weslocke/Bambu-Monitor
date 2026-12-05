@@ -121,9 +121,10 @@ class PagesTest(unittest.TestCase):
         # status always with an icon and a word
         self.assertIn('<span class="badge st-failed"><svg class="bico" aria-hidden="true" focusable="false">'
                       '<use href="#i-x"></use></svg>Failed · Warping</span>', html)
-        # AMS colours first, duplicates removed; otherwise the colour field (sanitised)
-        self.assertIn('aria-label="Filament colours: #f7ced7, #000000"', html)
-        self.assertIn('aria-label="Filament colour: #00ff00"', html)
+        # AMS colours first, duplicates removed, by name; otherwise the colour field (sanitised)
+        self.assertIn('aria-label="Filament colours: Light pink, Black"', html)
+        self.assertIn('<i class="sw" style="background:#f7ced7" title="Light pink"></i>', html)
+        self.assertIn('aria-label="Filament colour: Green"', html)
         self.assertIn('src="/thumb/600/p1.jpg"', html)
 
     def test_detail(self):

@@ -253,7 +253,9 @@ HAS_CAMERA_SQL = """(COALESCE(pr.ip, '') != '' AND COALESCE(pr.access_code, '') 
 VIDEO_SQL = f"EXISTS (SELECT 1 FROM files f WHERE f.print_id = p.id AND f.kind IN {videos.KINDS_SQL})"
 
 # Colours of the AMS slots a print used (comma-separated, may be NULL)
-AMS_COLORS_SQL = "(SELECT GROUP_CONCAT(a.tray_color) FROM print_ams a WHERE a.print_id = p.id) AS ams_colors"
+# 'colour<US>name<RS>colour<US>name…' (unit and record separators: names can hold commas)
+AMS_COLORS_SQL = ("(SELECT GROUP_CONCAT(a.tray_color || char(31) || COALESCE(a.color_name, ''), char(30)) "
+                  "FROM print_ams a WHERE a.print_id = p.id) AS ams_colors")
 
 # Own cover: a chosen photo or a real photo. A thumbnail may be replaced by the camera image.
 OWN_COVER_SQL = f"""EXISTS (SELECT 1 FROM files f WHERE f.print_id = p.id AND f.kind = 'photo'
@@ -391,16 +393,30 @@ app.add_template_filter(css_color, "css_color")
 
 @app.template_filter("swatches")
 def swatches(p):
-    """Filament colours of a print: the AMS slots used (if known), else the colour field. Duplicates removed."""
-    raw = (p["ams_colors"] or "").split(",") if "ams_colors" in p.keys() and p["ams_colors"] else []
+    """Filament colours of a print, [{'css', 'name'}]: the AMS slots (if known), else the colour field.
+    Duplicates removed."""
+    raw = [c.split("\x1f", 1) for c in p["ams_colors"].split("\x1e")] \
+        if "ams_colors" in p.keys() and p["ams_colors"] else []
     if not raw and p["color"]:
-        raw = [p["color"]]
+        raw = [[p["color"]]]
     out = []
-    for c in raw:
-        c = css_color(c)
-        if c and c not in out:
-            out.append(c)
+    for value, *name in raw:
+        c = css_color(value)
+        if c and c not in [s["css"] for s in out]:
+            out.append({"css": c, "name": (name[0] if name else "") or slot_color_name({"tray_color": value}) or c})
     return out
+
+
+def slot_color_name(slot):
+    """Name of the colour in a stored AMS slot: Bambu's, as saved at the time, else the nearest plain colour
+    (prints from before names were saved, other brands)."""
+    if slot.get("color_name"):
+        return slot["color_name"]
+    value = (slot.get("tray_color") or "").lstrip("#")
+    return bambu_status.color_name(None, [value]) if re.fullmatch(r"[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", value) else None
+
+
+app.add_template_filter(slot_color_name, "slot_color_name")
 
 
 @app.template_global()
@@ -562,7 +578,7 @@ def show_print(print_id):
     files = db.execute("SELECT * FROM files WHERE print_id = ? ORDER BY id", (print_id,)).fetchall()
     printer = db.execute("SELECT * FROM printers WHERE id = ?", (p["printer_id"],)).fetchone() if p["printer_id"] else None
     cover = db.execute(f"SELECT {COVER_SQL} FROM prints p WHERE p.id = ?", (print_id,)).fetchone()[0]
-    ams = db.execute("SELECT * FROM print_ams WHERE print_id = ? ORDER BY ams_id, tray_id", (print_id,)).fetchall()
+    ams = [dict(r) for r in db.execute("SELECT * FROM print_ams WHERE print_id = ? ORDER BY ams_id, tray_id", (print_id,))]
     samples = [[r["recorded_at"], r["nozzle"], r["nozzle_target"], r["bed"], r["bed_target"], r["chamber"],
                 r["stage"], bambu_status.stage_text(r["stage"]) if r["stage"] is not None else None,
                 bambu_status.stage_group(r["stage"]) if r["stage"] is not None else None, r["percent"], r["layer"]]

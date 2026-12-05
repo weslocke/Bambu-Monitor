@@ -104,8 +104,10 @@ def ams_slots(state):
         for tray in bambu_status.trays(unit):
             if tray.get("tray_type"):
                 color = str(tray.get("tray_color") or "")
+                about = bambu_status.slot(tray)
                 slots.append((str(unit.get("id", "")), str(tray.get("id", "")), str(tray["tray_type"])[:40],
-                              color.upper() if re.fullmatch(r"[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", color) else ""))
+                              color.upper() if re.fullmatch(r"[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", color) else "",
+                              *(str(about[k])[:80] if about.get(k) else None for k in ("filament", "name", "color_name"))))
     return slots
 
 
@@ -586,7 +588,8 @@ class PrinterTracker:
         if not slots:
             return
         db.execute("DELETE FROM print_ams WHERE print_id = ?", (print_id,))
-        db.executemany("INSERT INTO print_ams (print_id, ams_id, tray_id, tray_type, tray_color) VALUES (?,?,?,?,?)",
+        db.executemany("INSERT INTO print_ams (print_id, ams_id, tray_id, tray_type, tray_color, filament, name, color_name) "
+                       "VALUES (?,?,?,?,?,?,?,?)",
                        [(print_id, *s) for s in slots])
 
     def spools(self):

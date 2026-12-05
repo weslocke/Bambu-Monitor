@@ -155,6 +155,8 @@ MIGRATIONS = {
                  ("bambu_model", "TEXT"), ("camera_type", "TEXT"),
                  # whether Bambu Monitor makes its own timelapse from the camera (recorder.py)
                  ("record_timelapse", "INTEGER DEFAULT 1")],
+    # filament id, product name ('PLA Basic') and colour name ('Dark Gray (10105)'); empty for prints from before
+    "print_ams": [("filament", "TEXT"), ("name", "TEXT"), ("color_name", "TEXT")],
 }
 
 
